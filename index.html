@@ -58,10 +58,32 @@ canvas{width:100%;display:block;background:var(--bg);border-radius:8px}
 .banner{background:var(--soft);border-left:4px solid var(--warn);padding:10px 12px;border-radius:8px;font-size:14px;margin-bottom:16px}
 .plan td:first-child{color:var(--muted)}
 .hidden{display:none}
+#sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+#sheet{background:var(--card);color:var(--ink);width:100%;max-width:560px;max-height:85vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:16px max(16px, env(safe-area-inset-left, 0px)) calc(16px + env(safe-area-inset-bottom, 0px));box-shadow:0 -6px 24px rgba(0,0,0,.25)}
+@media (min-width:641px){#sheetBg{align-items:center}#sheet{border-radius:16px}}
+#sheetBg.hidden{display:none}
+#sheet .lv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+#sheet .lv div{background:var(--soft);border-radius:10px;padding:8px 10px}
+#sheet .lv span{display:block;font-size:11px;color:var(--muted)}
 a{color:var(--accent)}
 details summary{cursor:pointer;font-weight:600}
 .flex2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media (max-width:760px){.flex2{grid-template-columns:1fr}}
+@media (max-width:640px){
+  #scanTable, #scanTable tbody{display:block}
+  #scanTable tr:first-child{display:none}
+  #scanTable tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 10px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center}
+  #scanTable td{border:0;padding:0;white-space:normal;min-width:0;overflow-wrap:anywhere}
+  #scanTable td.c-pair{grid-column:1 / 3}
+  #scanTable td.c-num{text-align:right}
+  #scanTable td.c-verdict{grid-column:1 / -1}
+  #scanTable td.c-skip{grid-column:1 / -1}
+  #scanTable td.c-lvl, #scanTable td.c-act{display:none}
+  #scanTable tr{cursor:pointer}
+  #scanTable td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted)}
+  #scanTable td.c-num[data-l]::before{text-align:right}
+  #scanTable .pill{white-space:normal}
+}
 </style>
 </head>
 <body>
@@ -83,6 +105,7 @@ details summary{cursor:pointer;font-weight:600}
 <div class="banner">This tool never places orders and never needs your API keys. It reads public prices from Gate.io and suggests a plan. You decide, and you place any trade yourself. No setup is a guarantee: treat every plan as "this is what I would risk, and why".</div>
 
 <!-- ANALYZE -->
+<div id="sheetBg" class="hidden" role="dialog" aria-modal="true"><div id="sheet"></div></div>
 <!-- TONIGHT -->
 <section id="tab-tonight">
   <div class="card">
@@ -144,7 +167,7 @@ details summary{cursor:pointer;font-weight:600}
       <button class="btn" id="scanGo">Scan now</button>
       <span id="scanStatus" class="note"></span>
     </div>
-    <p class="note">Uses the market chosen on the Analyze tab (<b id="scanMarket">spot</b>). Checks the most traded pairs in the chosen category (stablecoins and leveraged tokens are skipped). Takes about a minute. Gold tokens (PAXG, XAUT) work on spot; stocks, indices, forex, oil and the other metals are futures only on Gate.io. Click a row to see the full explanation. When you decide to take a trade, click "Add to journal" on its row.</p>
+    <details class="note" style="margin-top:6px"><summary style="font-weight:500">How the scan works</summary><p style="margin:6px 0 0">Uses the market chosen on the Analyze tab (<b id="scanMarket">spot</b>). Checks the most traded pairs in the chosen category (stablecoins and leveraged tokens are skipped). Takes about a minute. Gold tokens (PAXG, XAUT) work on spot; stocks, indices, forex, oil and the other metals are futures only on Gate.io. Tap a coin to see its entry, stop, targets and reasons, with buttons to add it to your journal or open the full explanation.</p></details>
     <div class="tablewrap"><table id="scanTable"></table></div>
   </div>
 </section>
@@ -898,11 +921,12 @@ async function runScan(catsArg){
       let a=null, err=null; try{ a = await analyze(pairs[i], market); }catch(e){ err=e.message; }
       const tr = document.createElement("tr"); tr.style.cursor="pointer";
       if(a){ if(a.plan) found++;
-        tr.innerHTML = `<td><b>${esc(a.pair)}</b>${a.session && !a.session.open?' <span class="pill warn" title="The real market is closed">closed</span>':""}</td><td>${fmtP(a.price)}</td><td class="${a.trend==="up"?"good":a.trend==="down"?"bad":"warn"}">${a.trend}</td><td>${verdictHTML(a)}</td><td>${a.plan?fmtP(a.plan.entry):"-"}</td><td>${a.plan?fmtP(a.plan.stop):"-"}</td><td>${a.plan?fmtP(a.plan.t1):"-"}</td><td>${a.plan?fmtP(a.plan.t2):"-"}</td><td>${a.plan?'<button class="btn addj" style="padding:3px 10px">Add to journal</button>':""}</td>`;
+        const np = a.plan ? "" : " empty";
+        tr.innerHTML = `<td class="c-pair"><b>${esc(a.pair)}</b>${a.session && !a.session.open?' <span class="pill warn" title="The real market is closed">closed</span>':""}</td><td class="c-num" data-l="Price">${fmtP(a.price)}</td><td class="c-num ${a.trend==="up"?"good":a.trend==="down"?"bad":"warn"}" data-l="Big trend">${a.trend}</td><td class="c-verdict">${verdictHTML(a)}</td><td class="c-lvl${np}" data-l="Entry">${a.plan?fmtP(a.plan.entry):"-"}</td><td class="c-lvl${np}" data-l="Stop">${a.plan?fmtP(a.plan.stop):"-"}</td><td class="c-lvl${np}" data-l="Target 1">${a.plan?fmtP(a.plan.t1):"-"}</td><td class="c-lvl${np}" data-l="Target 2">${a.plan?fmtP(a.plan.t2):"-"}</td><td class="c-act${np}">${a.plan?'<button class="btn addj" style="padding:3px 10px">Add to journal</button>':""}</td>`;
         if(a.plan){ const bt = tr.querySelector(".addj"); bt.onclick = ev => { ev.stopPropagation(); prefillJournal(a); }; applyLockToButton(bt); }
-        tr.onclick = ()=>{ showTab("analyze"); $("pair").value=a.pair; renderAnalysis(a); $("status").textContent="From scan at "+new Date().toLocaleTimeString(); };
+        tr.onclick = ()=> showScanSheet(a);
         if(a.plan) tbl.insertBefore(tr, tbl.rows[1]||null); else tbl.appendChild(tr);
-      } else { tr.innerHTML = `<td>${esc(pairs[i])}</td><td colspan="8" class="muted">skipped: ${esc(err)}</td>`; tbl.appendChild(tr); }
+      } else { tr.innerHTML = `<td>${esc(pairs[i])}</td><td colspan="8" class="muted c-skip">skipped: ${esc(err)}</td>`; tbl.appendChild(tr); }
       await sleep(250);
     }
     $("scanStatus").textContent = `Done at ${new Date().toLocaleTimeString()} (${label}, ${market}). ${found} setup${found===1?"":"s"} found out of ${pairs.length}. ${found===0?"No setups is a normal answer; it means wait.":""} ${notes.join(" ")}`;
@@ -910,6 +934,30 @@ async function runScan(catsArg){
   finally{ $("scanGo").disabled = false; }
 }
 $("scanGo").onclick = () => runScan();
+
+function openFullAnalysis(a){ closeSheet(); showTab("analyze"); $("pair").value=a.pair; renderAnalysis(a); $("status").textContent="From scan at "+new Date().toLocaleTimeString(); window.scrollTo({top:0}); }
+function closeSheet(){ $("sheetBg").classList.add("hidden"); $("sheet").innerHTML=""; }
+function showScanSheet(a){
+  const p = a.plan, L = p && p.dir>0;
+  const lv = (k,v,cls="") => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  let h = `<div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:18px">${esc(a.pair.replace("_","/"))} <span class="muted" style="font-weight:400;font-size:14px">${a.market==="futures"?"Futures":"Spot"}</span></h2><button class="btn ghost" id="shClose" aria-label="Close" style="padding:4px 12px">✕</button></div>
+    <p style="margin:6px 0">${fmtP(a.price)} <span class="${a.chg24>=0?"good":"bad"}">${a.chg24==null?"":pct(a.chg24)+" 24h"}</span> · big trend <b class="${a.trend==="up"?"good":a.trend==="down"?"bad":"warn"}">${a.trend}</b></p>
+    <div>${verdictHTML(a)}${a.session && !a.session.open?' <span class="pill warn">real market closed</span>':""}</div>`;
+  if(p){
+    h += `<div class="lv">${lv(L?"Buy at (entry)":"Open short at (entry)", fmtP(p.entry))}${lv("Stop-loss", fmtP(p.stop)+` <span class="muted" style="font-weight:400">(${p.riskPct.toFixed(2)}%)</span>`,"bad")}${lv("Target 1 (close half)", fmtP(p.t1),"good")}${lv("Target 2", fmtP(p.t2),"good")}
+      ${lv("Position value", fmt2(p.notional)+" USDT")}${lv("If the stop is hit", "-"+php(p.lossAtStop),"bad")}${p.fut?lv("Leverage", p.lev+"x isolated")+lv("Liquidation", fmtP(p.liq),"warn"):""}</div>`;
+    if(p.warn.length) h += `<p class="warn" style="font-size:13px">${p.warn.map(esc).join("<br>")}</p>`;
+  } else {
+    h += `<p style="font-size:14px;margin-top:10px"><b>What would make this a trade:</b> ${esc(a.waitFor)}</p>`;
+  }
+  h += `<ul class="checks" style="font-size:14px">${a.checks.map(c=>`<li><span class="mark ${c.ok?"good":"bad"}">${c.ok?"✓":"✗"}</span>${esc(c.title)}</li>`).join("")}</ul>
+    <div class="row" style="margin-top:12px">${p?'<button class="btn" id="shAdd">Add to journal</button>':""}<button class="btn ghost" id="shFull">Full explanation and chart</button></div>`;
+  $("sheet").innerHTML = h; $("sheetBg").classList.remove("hidden");
+  $("shClose").onclick = closeSheet; $("shFull").onclick = ()=>openFullAnalysis(a);
+  if(p){ const bt = $("shAdd"); bt.onclick = ()=>{ closeSheet(); prefillJournal(a); window.scrollTo({top:0}); }; applyLockToButton(bt); }
+}
+$("sheetBg").addEventListener("click", e=>{ if(e.target.id==="sheetBg") closeSheet(); });
+document.addEventListener("keydown", e=>{ if(e.key==="Escape" && !$("sheetBg").classList.contains("hidden")) closeSheet(); });
 
 /* ---------- journal ---------- */
 let editingId = null;
