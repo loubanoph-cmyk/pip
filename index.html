@@ -57,6 +57,10 @@ canvas{width:100%;display:block;background:var(--bg);border-radius:8px}
 .note{font-size:13px;color:var(--muted)}
 .banner{background:var(--soft);border-left:4px solid var(--warn);padding:10px 12px;border-radius:8px;font-size:14px;margin-bottom:16px}
 .plan td:first-child{color:var(--muted)}
+.plan td{white-space:normal;vertical-align:top}
+.flex2 > *, .grid > *, .row > *{min-width:0}
+html, body{max-width:100%;overflow-x:hidden}
+@media (max-width:640px){ .plan td:first-child{width:40%} }
 .hidden{display:none}
 #sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 #sheet{background:var(--card);color:var(--ink);width:100%;max-width:560px;max-height:85vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:16px max(16px, env(safe-area-inset-left, 0px)) calc(16px + env(safe-area-inset-bottom, 0px));box-shadow:0 -6px 24px rgba(0,0,0,.25)}
@@ -341,7 +345,7 @@ details summary{cursor:pointer;font-weight:600}
   </div>
   <div class="card">
     <h2>Market hours in Manila time</h2>
-    <table id="sessTable"></table>
+    <div class="tablewrap"><table id="sessTable" class="plan"></table></div>
     <p class="note">Crypto trades 24/7 but follows the same rhythm: it is usually busiest when London and New York are both open. Each analysis also shows the busiest hours for that specific coin or contract.</p>
   </div>
   <div class="card">
@@ -662,7 +666,7 @@ function renderAnalysis(a){
       ${verdictHTML(a)}
     </div>
     <canvas id="chart" height="300" style="margin-top:12px"></canvas>
-    <p class="note">Last 120 hours. <span style="color:var(--accent)">Blue</span> = 20-hour average, <span style="color:var(--warn)">orange</span> = 50-hour average.${a.plan?" Dashed lines: green = targets, grey = entry, red = stop.":""}</p>
+    <p class="note">Last ${$("result").clientWidth && $("result").clientWidth < 560 ? 72 : 120} hours. <span style="color:var(--accent)">Blue</span> = 20-hour average, <span style="color:var(--warn)">orange</span> = 50-hour average.${a.plan?" Dashed lines: green = targets, grey = entry, red = stop.":""}</p>
   </div>`;
 
   if(a.plan){
@@ -789,17 +793,30 @@ function timingHTML(a){
 /* ---------- chart ---------- */
 function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 function setupCanvas(cv){
-  const dpr = window.devicePixelRatio||1; const w = cv.clientWidth, h = +cv.getAttribute("height");
-  cv.width = w*dpr; cv.height = h*dpr; cv.style.height = h+"px"; cv.setAttribute("height", h);
+  const dpr = window.devicePixelRatio||1; const w = cv.clientWidth;
+  if(!cv.dataset.h) cv.dataset.h = cv.getAttribute("height"); const h = +cv.dataset.h;
+  cv.style.height = h+"px"; cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
   const ctx = cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); return {ctx,w,h};
 }
+let lastChart = null;
+window.addEventListener("resize", ()=>{ clearTimeout(window.__rz); window.__rz = setTimeout(()=>{ const cv = $("chart"); if(cv && lastChart && cv.clientWidth) drawChart(cv, lastChart); }, 150); });
 function drawChart(cv, a){
-  const N = 120; const cs = a.h1.slice(-N); const off = a.h1.length - cs.length;
+  lastChart = a;
+  const narrow = cv.clientWidth < 520;
+  const N = narrow ? 72 : 120; const cs = a.h1.slice(-N); const off = a.h1.length - cs.length;
   const e20 = a.e20_1.slice(off), e50 = a.e50_1.slice(off);
   const {ctx,w,h} = setupCanvas(cv);
-  const pad = {l:8,r:70,t:10,b:18};
+  const pad = {l:6,r:narrow?52:70,t:20,b:18};
   let ymin = Math.min(...cs.map(c=>c.l)), ymax = Math.max(...cs.map(c=>c.h));
-  if(a.plan){ ymin = Math.min(ymin, a.plan.stop, a.plan.t2); ymax = Math.max(ymax, a.plan.t2, a.plan.stop); }
+  const offscreen = [];
+  if(a.plan){
+    // always show entry, stop and target 1; show target 2 only when it does not squash the candles
+    const lv = [a.plan.entry, a.plan.stop, a.plan.t1];
+    ymin = Math.min(ymin, ...lv); ymax = Math.max(ymax, ...lv);
+    const span0 = ymax - ymin;
+    if(a.plan.t2 > ymax + span0*0.35 || a.plan.t2 < ymin - span0*0.35) offscreen.push(a.plan.t2);
+    else { ymin = Math.min(ymin, a.plan.t2); ymax = Math.max(ymax, a.plan.t2); }
+  }
   const span = ymax-ymin || 1; ymin -= span*0.04; ymax += span*0.04;
   const X = i => pad.l + (i+0.5)*(w-pad.l-pad.r)/cs.length;
   const Y = v => pad.t + (ymax-v)/(ymax-ymin)*(h-pad.t-pad.b);
@@ -814,7 +831,9 @@ function drawChart(cv, a){
   pl(e20, cssVar("--accent")); pl(e50, cssVar("--warn"));
   if(a.plan){
     const hl = (v,col,lab) => { ctx.setLineDash([5,4]); ctx.strokeStyle=col; ctx.beginPath(); ctx.moveTo(pad.l,Y(v)); ctx.lineTo(w-pad.r,Y(v)); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle=col; ctx.fillText(lab, pad.l+4, Y(v)-3); };
-    hl(a.plan.entry, muted, "entry"); hl(a.plan.stop, bad, "stop"); hl(a.plan.t1, good, "target 1"); hl(a.plan.t2, good, "target 2");
+    hl(a.plan.entry, muted, "entry"); hl(a.plan.stop, bad, "stop"); hl(a.plan.t1, good, "target 1");
+    if(offscreen.length){ const up = a.plan.t2 > ymax; ctx.fillStyle = good; ctx.textAlign = "right"; ctx.fillText(`target 2 ${up?"↑":"↓"} ${fmtP(a.plan.t2)}`, w-pad.r-4, up ? 11 : h-4); ctx.textAlign = "left"; }
+    else hl(a.plan.t2, good, "target 2");
   }
 }
 
