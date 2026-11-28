@@ -1,0 +1,1195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pip</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --ink:#1b1f24; --muted:#5f6b7a; --line:#dde2e8;
+  --accent:#2f6fde; --good:#1a8f55; --bad:#c9453a; --warn:#b7791f; --soft:#eef3fb;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111418; --card:#1a1f25; --ink:#e7eaee; --muted:#9aa5b1; --line:#2c333c;
+    --accent:#6d9cf0; --good:#3ec07f; --bad:#ef6f63; --warn:#e0a84a; --soft:#1f2733;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111418; --card:#1a1f25; --ink:#e7eaee; --muted:#9aa5b1; --line:#2c333c;
+  --accent:#6d9cf0; --good:#3ec07f; --bad:#ef6f63; --warn:#e0a84a; --soft:#1f2733;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{font-size:18px;margin:0}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:1px solid transparent;color:var(--muted);padding:6px 12px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.on{background:var(--soft);color:var(--ink);border-color:var(--line)}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2{font-size:16px;margin:0 0 10px}
+.card h3{font-size:14px;margin:14px 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:3px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:0}
+textarea{width:100%;min-height:60px}
+button.btn{font:inherit;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:7px 14px;cursor:pointer}
+button.btn.ghost{background:none;color:var(--accent);border:1px solid var(--line)}
+button.btn.danger{background:none;color:var(--bad);border:1px solid var(--line)}
+button.btn:disabled{opacity:.5;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--soft);border-radius:10px;padding:10px}
+.stat .k{font-size:12px;color:var(--muted)}
+.stat .v{font-size:20px;font-weight:600}
+.good{color:var(--good)} .bad{color:var(--bad)} .warn{color:var(--warn)} .muted{color:var(--muted)}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+.pill.good{border-color:var(--good)} .pill.bad{border-color:var(--bad)} .pill.warn{border-color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:500;font-size:12px}
+.tablewrap{overflow-x:auto}
+ul.checks{list-style:none;padding:0;margin:0}
+ul.checks li{padding:6px 0;border-bottom:1px dashed var(--line)}
+ul.checks li:last-child{border:0}
+.mark{display:inline-block;width:20px;font-weight:700}
+canvas{width:100%;display:block;background:var(--bg);border-radius:8px}
+.note{font-size:13px;color:var(--muted)}
+.banner{background:var(--soft);border-left:4px solid var(--warn);padding:10px 12px;border-radius:8px;font-size:14px;margin-bottom:16px}
+.plan td:first-child{color:var(--muted)}
+.hidden{display:none}
+a{color:var(--accent)}
+details summary{cursor:pointer;font-weight:600}
+.flex2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:760px){.flex2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Pip <span class="muted" style="font-weight:400;font-size:13px">your Gate.io trading coach · recommendations only</span></h1>
+  <nav id="tabs">
+    <button data-tab="tonight" class="on">Tonight</button>
+    <button data-tab="analyze">Analyze</button>
+    <button data-tab="scan">Scan</button>
+    <button data-tab="journal">Journal</button>
+    <button data-tab="stats">Daily stats</button>
+    <button data-tab="settings">Settings</button>
+    <button data-tab="learn">Learn</button>
+  </nav>
+</header>
+<main>
+
+<div class="banner">This tool never places orders and never needs your API keys. It reads public prices from Gate.io and suggests a plan. You decide, and you place any trade yourself. No setup is a guarantee: treat every plan as "this is what I would risk, and why".</div>
+
+<!-- ANALYZE -->
+<!-- TONIGHT -->
+<section id="tab-tonight">
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <h2 style="margin:0">Tonight's session <span class="muted" id="ssWindow" style="font-weight:400;font-size:14px"></span></h2>
+      <span id="ssPill" class="pill"></span>
+    </div>
+    <p id="ssStatus" style="font-size:18px;margin:10px 0 4px"></p>
+    <p class="note" id="ssLimits"></p>
+    <div class="row"><button class="btn ghost" id="ssNotify">Turn on pop-up reminders</button><span class="note" id="ssNotifyMsg"></span></div>
+  </div>
+  <div class="card">
+    <h2>Pre-session checklist (from 15 minutes before the start)</h2>
+    <ul class="checks" id="ssChecks"></ul>
+    <div class="row" style="margin-top:8px">
+      <label>How do I feel tonight?<select id="ssMood"><option value="">(choose)</option><option>Calm and rested</option><option>A bit tired</option><option>Stressed or upset</option><option>Excited / want to win back losses</option></select></label>
+    </div>
+    <p id="ssMoodMsg" class="note"></p>
+    <div class="row" style="margin-top:8px">
+      <label>Categories to scan<select id="ssCats" multiple size="3" style="min-width:200px"></select></label>
+      <button class="btn" id="ssScan">Start session scan</button>
+      <span class="note" id="ssScanMsg"></span>
+    </div>
+    <p class="note">Hold Ctrl to pick more than one category. The scan uses the market (spot or futures) chosen on the Analyze tab. Results open in the Scan tab.</p>
+  </div>
+  <div class="card">
+    <h2>My habit</h2>
+    <div class="grid" id="ssStreak"></div>
+    <div id="ssDots" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"></div>
+    <p class="note">A night counts as "followed" when you finished the checklist before trading, stayed within your trade and loss limits, and logged no trades outside the session. A night with no trade still counts: checking and waiting is the habit.</p>
+  </div>
+</section>
+
+<section id="tab-analyze" class="hidden">
+  <div class="card">
+    <h2>Analyze a coin</h2>
+    <div class="row">
+      <label>Market<select id="market"><option value="spot">Spot (buy only)</option><option value="futures">Futures (long or short)</option></select></label>
+      <label>Pair (Gate.io format)<input id="pair" value="BTC_USDT" list="pairlist" style="width:160px"></label>
+      <datalist id="pairlist"></datalist>
+      <button class="btn" id="go">Analyze</button>
+      <span id="status" class="note"></span>
+    </div>
+    <p class="note">Uses the 4-hour chart for the big trend and the 1-hour chart for timing. Built for one or two check-ins a day.</p>
+    <p class="note" id="lockNote"></p>
+  </div>
+  <div id="result"></div>
+</section>
+
+<!-- SCAN -->
+<section id="tab-scan" class="hidden">
+  <div class="card">
+    <h2>Scan the most traded coins</h2>
+    <div class="row">
+      <label>Category<select id="scanCat">
+        <option value="crypto">Crypto</option><option value="metals">Gold &amp; metals</option><option value="stocks">US stocks &amp; ETFs</option>
+        <option value="indices">Stock indices</option><option value="forex">Forex</option><option value="energy">Oil &amp; gas</option></select></label>
+      <label>How many<select id="scanN"><option>10</option><option selected>20</option><option>30</option></select></label>
+      <button class="btn" id="scanGo">Scan now</button>
+      <span id="scanStatus" class="note"></span>
+    </div>
+    <p class="note">Uses the market chosen on the Analyze tab (<b id="scanMarket">spot</b>). Checks the most traded pairs in the chosen category (stablecoins and leveraged tokens are skipped). Takes about a minute. Gold tokens (PAXG, XAUT) work on spot; stocks, indices, forex, oil and the other metals are futures only on Gate.io. Click a row to see the full explanation. When you decide to take a trade, click "Add to journal" on its row.</p>
+    <div class="tablewrap"><table id="scanTable"></table></div>
+  </div>
+</section>
+
+<!-- JOURNAL -->
+<section id="tab-journal" class="hidden">
+  <div class="card">
+    <h2 id="jFormTitle">Log a trade</h2>
+    <div class="grid">
+      <label>Date opened<input type="date" id="j_date"></label>
+      <label>Pair<input id="j_pair" placeholder="BTC_USDT"></label>
+      <label>Market<select id="j_market"><option>Spot</option><option>Futures</option></select></label>
+      <label>Direction<select id="j_side"><option>Long</option><option>Short</option></select></label>
+      <label>Setup<select id="j_setup"><option>Trend pullback</option><option>Breakout retest</option><option>Downtrend rally (short)</option><option>Breakdown retest (short)</option><option>Other / my own idea</option></select></label>
+      <label>Entry price<input type="number" step="any" id="j_entry"></label>
+      <label>Stop price<input type="number" step="any" id="j_stop"></label>
+      <label>Target price<input type="number" step="any" id="j_target"></label>
+      <label>Position value (USDT)<input type="number" step="any" id="j_size"></label>
+      <label>Leverage (futures)<input type="number" step="1" id="j_lev" placeholder="1"></label>
+    </div>
+    <h3>Why I took it</h3>
+    <textarea id="j_reason" placeholder="In my own words: what did I see, and what would prove me wrong?"></textarea>
+    <h3>Close the trade (fill in when you exit)</h3>
+    <div class="grid">
+      <label>Date closed<input type="date" id="j_xdate"></label>
+      <label>Exit price<input type="number" step="any" id="j_exit"></label>
+      <label>Funding paid, USDT (futures; minus if received)<input type="number" step="any" id="j_funding" placeholder="0"></label>
+      <label>How it ended<select id="j_how"><option value="">(still open)</option><option>Hit target</option><option>Hit stop</option><option>Closed early</option><option>Moved stop to break-even</option></select></label>
+    </div>
+    <h3>What I learned / how I felt</h3>
+    <textarea id="j_lesson" placeholder="Did I follow my plan? Was I calm, greedy, scared?"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="j_save">Save trade</button>
+      <button class="btn ghost" id="j_clear">Clear form</button>
+      <span id="j_msg" class="note"></span>
+    </div>
+  </div>
+  <div class="card">
+    <h2>My trades</h2>
+    <div class="tablewrap"><table id="jTable"></table></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn ghost" id="bk_json">Save backup file</button>
+      <label class="btn ghost" style="display:inline-block;cursor:pointer;flex-direction:row;color:var(--accent);font-size:15px;border:1px solid var(--line);border-radius:8px;padding:7px 14px">Restore from backup<input type="file" id="bk_load" accept=".json" class="hidden"></label>
+      <button class="btn ghost" id="bk_csv">Export to Excel (CSV)</button>
+    </div>
+    <p class="note">Your journal is stored inside this browser on this computer. Click "Save backup file" every week or so, and keep the file somewhere safe (for example Google Drive). If you clear your browser data, you can restore from that file.</p>
+  </div>
+</section>
+
+<!-- STATS -->
+<section id="tab-stats" class="hidden">
+  <div class="card">
+    <h2>Am I hitting my daily target?</h2>
+    <div class="grid" id="statTiles"></div>
+  </div>
+  <div class="card">
+    <h2>Account growth: real vs the 1.5%-a-day dream</h2>
+    <canvas id="eqChart" height="260"></canvas>
+    <p class="note"><span style="color:var(--accent)">Blue</span> is your real account from closed trades. <span style="color:var(--warn)">Orange dashes</span> is what a perfect 1.5% every single day would look like. The gap is normal; the goal is a blue line that rises slowly and does not fall off a cliff.</p>
+  </div>
+  <div class="card">
+    <h2>In session vs outside session</h2>
+    <div class="tablewrap"><table id="sessCompare"></table></div>
+    <p class="note">Trades are tagged by when you logged them. After a few weeks this shows, with your own numbers, whether the evening window really works better for you.</p>
+  </div>
+  <div class="card">
+    <h2>Day by day</h2>
+    <div class="tablewrap"><table id="dayTable"></table></div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="tab-settings" class="hidden">
+  <div class="card">
+    <h2>My rules</h2>
+    <div class="grid">
+      <label>Starting balance (PHP)<input type="number" step="any" id="s_balPHP"></label>
+      <label>Pesos per 1 USDT<input type="number" step="0.01" id="s_rate"></label>
+      <label>Risk per trade (% of balance)<input type="number" step="0.1" id="s_risk"></label>
+      <label>Spot fee per side (%)<input type="number" step="0.01" id="s_fee"></label>
+      <label>Futures fee per side (%)<input type="number" step="0.01" id="s_ffee"></label>
+      <label>Max futures leverage<input type="number" step="1" id="s_maxlev"></label>
+      <label>Daily target (%)<input type="number" step="0.1" id="s_target"></label>
+      <label>Max trades per day<input type="number" step="1" id="s_maxt"></label>
+      <label>Stop trading for the day at (% loss)<input type="number" step="0.1" id="s_maxloss"></label>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="s_save">Save</button><span id="s_msg" class="note"></span></div>
+    <p class="note" id="s_balNote"></p>
+    <p class="note">Suggested for learning: risk 1% per trade, at most 2 trades a day, stop for the day after a 2% loss, leverage no higher than 3x. The fee defaults (0.2% spot, 0.05% futures) and the peso rate are my guesses. Check your real fee rate on Gate.io under Fees, and today's USDT price in pesos, and change them here.</p>
+  </div>
+  <div class="card">
+    <h2>Nightly session</h2>
+    <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px"><input type="checkbox" id="s_lock"> Block new trade plans outside the session (recommended)</label>
+    <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;margin-top:6px"><input type="checkbox" id="s_remind"> Remind me 15 minutes before the session (only while this page is open)</label>
+    <p class="note">The session follows the London + New York overlap: 9 PM to 1 AM Manila time from November to March, and 8 PM to 12 AM from March to early November (US summer time). Weekdays only, because forex, gold and stock markets are closed on weekends.</p>
+  </div>
+  <div class="card">
+    <h2>Futures</h2>
+    <p id="futStatus"></p>
+    <button class="btn ghost" id="futUnlock">Unlock futures now anyway</button>
+    <p class="note">Futures unlock by themselves after 15 closed trades in your journal or 14 days of journaling, whichever comes first. The app always plans futures with isolated margin.</p>
+  </div>
+  <div class="card">
+    <h2>Danger zone</h2>
+    <button class="btn danger" id="s_wipe">Delete all journal entries</button>
+    <p class="note">Save a backup first. This cannot be undone.</p>
+  </div>
+</section>
+
+<!-- LEARN -->
+<section id="tab-learn" class="hidden">
+  <div class="card">
+    <h2>Is 1.5% a day realistic?</h2>
+    <p>1.5% a day compounded is about <b>23,000% a year</b> (1.015<sup>365</sup>). No fund in history has done that steadily. Chasing a fixed daily number pushes people into bad trades on quiet days and into bigger bets after losses, which is how accounts get wiped out.</p>
+    <p>A healthier way to use the number: treat 1.5% as a <b>ceiling for a good day</b>, not a quota. With 1% risk per trade, one win that reaches 1.5 times your risk ("1.5R") gives you about 1.5% for the day. Some days you take no trade at all, and that is a success if there was no good setup.</p>
+    <p>The Daily stats tab tracks your real daily return against the target so you can see, with your own numbers, what is actually achievable.</p>
+  </div>
+  <div class="card">
+    <h2>Words this app uses</h2>
+    <dl>
+      <dt><b>Candle</b></dt><dd>One bar on the chart covering a time window (1 hour or 4 hours here). It shows where price opened, the highest and lowest it went, and where it closed.</dd>
+      <dt><b>EMA (moving average)</b></dt><dd>The average price over the last N candles, weighted toward recent ones. EMA 50 above EMA 200 means the medium-term average is above the long-term one, a classic sign of an uptrend.</dd>
+      <dt><b>RSI</b></dt><dd>A 0 to 100 gauge of how fast price has moved. Above 70 means it ran up fast (may be stretched), below 30 means it fell fast. In an uptrend, a dip to 40-55 is often a calmer place to buy than chasing at 75.</dd>
+      <dt><b>ATR</b></dt><dd>Average True Range: how much the coin typically moves in one candle. Stops are placed outside normal wiggle, using ATR, so ordinary noise does not knock you out.</dd>
+      <dt><b>Stop (stop-loss)</b></dt><dd>The price where your idea is proven wrong and you sell to keep the loss small. Decide it before you buy. On Gate.io you can set a stop order so you do not have to watch the screen.</dd>
+      <dt><b>R (risk unit)</b></dt><dd>The amount you lose if the stop is hit. A target at "2R" means you aim to win twice what you risk. If you win 2R on 40% of trades and lose 1R on 60%, you still make money.</dd>
+      <dt><b>Position size</b></dt><dd>How much to buy so that hitting the stop only costs your chosen risk (for example 1% of the account). The app calculates this for you.</dd>
+      <dt><b>Pullback</b></dt><dd>A temporary dip inside an uptrend. Buying the dip back to the moving average gives a nearby stop and a better price than buying the top.</dd>
+      <dt><b>Breakout and retest</b></dt><dd>Price pushes above a level where it was stuck before, ideally on strong volume. Waiting for price to come back and test that level gives a safer entry than chasing the first spike.</dd>
+    </dl>
+  </div>
+  <div class="card">
+    <h2>Futures in plain words</h2>
+    <dl>
+      <dt><b>Long and short</b></dt><dd>Long means you profit if price goes up. Short means you profit if price goes down. Spot can only go long; futures can do both.</dd>
+      <dt><b>Leverage</b></dt><dd>Lets you control a bigger position with less money down (the "margin"). It does <i>not</i> have to mean more risk: this app sizes the trade from your stop, so hitting the stop still costs about 1%. Leverage only changes how much margin you lock up and how close liquidation is. The app caps it at your max (3x by default).</dd>
+      <dt><b>Isolated margin</b></dt><dd>Only the margin you put into that one position can be lost. Always choose "Isolated" on Gate.io, never "Cross", so one bad trade cannot drain your whole futures wallet.</dd>
+      <dt><b>Liquidation</b></dt><dd>The price where Gate.io force-closes your position because the margin is used up. You lose that margin. The app only shows a plan when liquidation is at least twice as far away as your stop, so your stop should always close the trade first.</dd>
+      <dt><b>Funding fee</b></dt><dd>Every 8 hours, longs and shorts pay each other a small fee to keep the futures price close to the real price. If the rate is positive, longs pay shorts; if negative, shorts pay longs. Small per payment, but it adds up if you hold for days.</dd>
+    </dl>
+  </div>
+  <div class="card">
+    <h2>Market hours in Manila time</h2>
+    <table id="sessTable"></table>
+    <p class="note">Crypto trades 24/7 but follows the same rhythm: it is usually busiest when London and New York are both open. Each analysis also shows the busiest hours for that specific coin or contract.</p>
+  </div>
+  <div class="card">
+    <h2>A simple daily routine (about 20 minutes)</h2>
+    <ol>
+      <li>Open the Scan tab at two fixed times, for example around 4 PM (London open) and around 9:30 PM (London and New York together). Check the "When to trade" box on each plan.</li>
+      <li>Before you trade, check <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">the news calendar</a> for big events today.</li>
+      <li>Open only the coins that show a setup. Read the explanation and check it on Gate.io's chart yourself.</li>
+      <li>If you take a trade: place the entry, set the stop order straight away, and set a take-profit order at the target. On futures, set Isolated margin and the leverage shown <i>before</i> you open the position.</li>
+      <li>Click "Log this plan in my journal" and write one sentence on why.</li>
+      <li>When the trade closes, fill in the exit and what you learned.</li>
+      <li>Stop for the day once you hit your loss limit or your trade limit.</li>
+    </ol>
+  </div>
+</section>
+
+</main>
+
+<script>
+"use strict";
+const API = "https://api.gateio.ws/api/v4";
+const LS_KEY = "trading-assistant.v1";
+
+/* ---------- storage ---------- */
+function defaultSettings(){ return {balPHP:10000, rate:58, bal:10000/58, risk:1, fee:0.2, ffee:0.05, maxlev:3, target:1.5, maxt:2, maxloss:2, futUnlocked:false, lockOutside:true, remind:true}; }
+function defaultState(){ return {settings:defaultSettings(), trades:[], sessions:{}}; }
+function normalize(s){
+  const st = Object.assign(defaultState(), s||{});
+  st.settings = Object.assign(defaultSettings(), (s&&s.settings)||{});
+  // older backups stored the balance only in USDT
+  if(s && s.settings && s.settings.balPHP==null && s.settings.bal!=null) st.settings.balPHP = s.settings.bal*st.settings.rate;
+  st.settings.bal = st.settings.balPHP/st.settings.rate;
+  st.sessions = st.sessions || {};
+  st.trades = (st.trades||[]).map(t=>Object.assign({market:"Spot", side:"Long"}, t));
+  return st;
+}
+function loadState(){ try{ const raw = localStorage.getItem(LS_KEY); if(raw) return normalize(JSON.parse(raw)); }catch(e){} return defaultState(); }
+let state = loadState();
+function saveState(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); return true; }catch(e){ const el=$("j_msg"); if(el) el.textContent="Could not save in this browser. Use 'Save backup file' to keep your data."; return false; } }
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function fmtP(x){ if(x==null||!isFinite(x)) return "-"; const a=Math.abs(x); const d = a>=1000?2:a>=1?4:a>=0.01?6:8; return Number(x.toFixed(d)).toLocaleString(undefined,{maximumFractionDigits:d}); }
+const fmt2 = x => (x==null||!isFinite(x))?"-":x.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const php = usdt => (usdt==null||!isFinite(usdt))?"":"₱"+Math.round(usdt*state.settings.rate).toLocaleString();
+const pct = (x,d=2) => (x==null||!isFinite(x))?"-":(x>=0?"+":"")+x.toFixed(d)+"%";
+const today = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+
+/* ---------- data ---------- */
+async function getJSON(url){
+  const r = await fetch(url);
+  if(!r.ok){ let msg = r.status+""; try{ const j = await r.json(); msg = j.message||j.label||msg; }catch(e){} throw new Error(msg); }
+  return r.json();
+}
+const IVSEC = {"1h":3600, "4h":14400};
+async function candles(pair, interval, market, limit=300){
+  const now = Date.now()/1000;
+  let out;
+  if(market==="futures"){
+    // Gate.io futures candle: {t, o, h, l, c, v, sum}
+    const raw = await getJSON(`${API}/futures/usdt/candlesticks?contract=${encodeURIComponent(pair)}&interval=${interval}&limit=${limit}`);
+    out = raw.map(k => ({t:+k.t, o:+k.o, h:+k.h, l:+k.l, c:+k.c, v:+(k.sum!=null?k.sum:k.v)}));
+  } else {
+    // Gate.io spot candle: [time, quote_vol, close, high, low, open, base_vol, closed]
+    const raw = await getJSON(`${API}/spot/candlesticks?currency_pair=${encodeURIComponent(pair)}&interval=${interval}&limit=${limit}`);
+    out = raw.map(k => ({t:+k[0], v:+k[1], c:+k[2], h:+k[3], l:+k[4], o:+k[5]}));
+  }
+  out.sort((a,b)=>a.t-b.t);
+  out.forEach(c => c.closed = c.t + IVSEC[interval] <= now);
+  return out;
+}
+const tickerCache = {};
+async function tickers(market){
+  const c = tickerCache[market];
+  if(c && Date.now()-c.at < 60000) return c.data;
+  const data = market==="futures" ? await getJSON(`${API}/futures/usdt/tickers`) : await getJSON(`${API}/spot/tickers`);
+  tickerCache[market] = {at:Date.now(), data};
+  return data;
+}
+async function oneTicker(pair, market){
+  try{
+    if(market==="futures"){ const t = await getJSON(`${API}/futures/usdt/tickers?contract=${encodeURIComponent(pair)}`); return t[0] ? {last:+t[0].last, chg:+t[0].change_percentage} : null; }
+    const t = await getJSON(`${API}/spot/tickers?currency_pair=${encodeURIComponent(pair)}`); return t[0] ? {last:+t[0].last, chg:+t[0].change_percentage} : null;
+  }catch(e){ return null; }
+}
+async function contractInfo(pair){
+  const c = await getJSON(`${API}/futures/usdt/contracts/${encodeURIComponent(pair)}`);
+  return {mult:+c.quanto_multiplier, mmr:+c.maintenance_rate, minSize:+(c.order_size_min||1), funding:+c.funding_rate, fundInt:+(c.funding_interval||28800), levMax:+(c.leverage_max||100), fundNext:+(c.funding_next_apply||0)};
+}
+
+/* ---------- indicators ---------- */
+function ema(vals, n){
+  const out = new Array(vals.length).fill(null);
+  if(vals.length < n) return out;
+  let s = 0; for(let i=0;i<n;i++) s+=vals[i];
+  let e = s/n; out[n-1]=e; const k = 2/(n+1);
+  for(let i=n;i<vals.length;i++){ e = vals[i]*k + e*(1-k); out[i]=e; }
+  return out;
+}
+function rsi(closes, n=14){
+  const out = new Array(closes.length).fill(null);
+  if(closes.length <= n) return out;
+  let g=0,l=0;
+  for(let i=1;i<=n;i++){ const d=closes[i]-closes[i-1]; if(d>=0) g+=d; else l-=d; }
+  g/=n; l/=n; out[n] = l===0?100:100-100/(1+g/l);
+  for(let i=n+1;i<closes.length;i++){ const d=closes[i]-closes[i-1]; g=(g*(n-1)+Math.max(d,0))/n; l=(l*(n-1)+Math.max(-d,0))/n; out[i] = l===0?100:100-100/(1+g/l); }
+  return out;
+}
+function atr(cs, n=14){
+  const out = new Array(cs.length).fill(null);
+  if(cs.length <= n) return out;
+  const tr = cs.map((c,i)=> i===0 ? c.h-c.l : Math.max(c.h-c.l, Math.abs(c.h-cs[i-1].c), Math.abs(c.l-cs[i-1].c)));
+  let a = 0; for(let i=1;i<=n;i++) a+=tr[i]; a/=n; out[n]=a;
+  for(let i=n+1;i<cs.length;i++){ a=(a*(n-1)+tr[i])/n; out[i]=a; }
+  return out;
+}
+const last = a => a[a.length-1];
+const hi = (cs,a,b) => Math.max(...cs.slice(a,b).map(c=>c.h));
+const lo = (cs,a,b) => Math.min(...cs.slice(a,b).map(c=>c.l));
+
+/* ---------- futures lock (spot first) ---------- */
+function futuresStatus(){
+  const S = state.settings;
+  const closed = state.trades.filter(t=>t.exit!=null && t.exit!=="").length;
+  const dates = state.trades.map(t=>t.date).filter(Boolean).sort();
+  const days = dates.length ? Math.floor((new Date(today()+"T00:00:00") - new Date(dates[0]+"T00:00:00"))/864e5) : 0;
+  const unlocked = S.futUnlocked || closed >= 15 || days >= 14;
+  return {unlocked, closed, days, manual:S.futUnlocked};
+}
+
+/* ---------- the analysis engine ---------- */
+async function analyze(pair, market){
+  const fut = market==="futures";
+  const [h4all, h1all, tk, ci] = await Promise.all([candles(pair,"4h",market), candles(pair,"1h",market), oneTicker(pair,market), fut ? contractInfo(pair) : Promise.resolve(null)]);
+  const h4 = h4all.filter(c=>c.closed), h1 = h1all.filter(c=>c.closed);
+  if(h4.length < 210 || h1.length < 60) throw new Error("Not enough price history for this pair yet (needs about 35 days).");
+  const price = tk ? tk.last : last(h1all).c;
+  const chg24 = tk ? tk.chg : null;
+
+  // 4h trend
+  const c4 = h4.map(c=>c.c);
+  const e50_4 = ema(c4,50), e200_4 = ema(c4,200);
+  const E50 = last(e50_4), E200 = last(e200_4), E50prev = e50_4[e50_4.length-6];
+  const close4 = last(c4);
+  let trend = "sideways";
+  if(close4 > E50 && E50 > E200 && E50 > E50prev) trend = "up";
+  else if(close4 < E50 && E50 < E200 && (!fut || E50 < E50prev)) trend = "down"; // futures shorts also need a falling 50 average
+
+  // 1h timing
+  const c1 = h1.map(c=>c.c);
+  const e20_1 = ema(c1,20), e50_1 = ema(c1,50), r1 = rsi(c1,14), a1 = atr(h1,14);
+  const e20 = last(e20_1), e50 = last(e50_1), R = last(r1), A = last(a1), close1 = last(c1);
+  const n = h1.length;
+  const vols = h1.map(c=>c.v); const volAvg = vols.slice(n-21,n-1).reduce((s,x)=>s+x,0)/20; const volLast = vols[n-1];
+  const volX = volAvg>0 ? volLast/volAvg : 0;
+  const hi20 = hi(h1, n-21, n-1), lo20 = lo(h1, n-21, n-1);
+  const swingLow10 = lo(h1, n-10, n), swingHigh10 = hi(h1, n-10, n);
+  const hi4recent = hi(h4, h4.length-30, h4.length), lo4recent = lo(h4, h4.length-30, h4.length);
+  const atrPct = A/close1*100;
+
+  const checks = [];
+  const add = (ok, title, why) => checks.push({ok, title, why});
+  const shortSide = fut && trend==="down";
+
+  const trendWhy = {
+    up: `On the 4-hour chart, price (${fmtP(close4)}) is above the 50 average (${fmtP(E50)}), which is above the 200 average (${fmtP(E200)}), and the 50 average is rising. Buyers are in control of the bigger picture.`,
+    down: fut
+      ? `On the 4-hour chart, price (${fmtP(close4)}) is below the 50 average (${fmtP(E50)}), which is below the 200 average (${fmtP(E200)}), and the 50 average is falling. Sellers are in control, so on futures we look for a chance to short (profit if price falls).`
+      : `On the 4-hour chart, price (${fmtP(close4)}) is below the 50 average (${fmtP(E50)}), which is below the 200 average (${fmtP(E200)}). Sellers are in control. On spot you only profit when price rises, so buying here means swimming against the current.`,
+    sideways: `On the 4-hour chart the averages are mixed (price ${fmtP(close4)}, 50 avg ${fmtP(E50)}, 200 avg ${fmtP(E200)}). There is no clear trend, so moves tend to fizzle out and reverse.`
+  }[trend];
+  const session = marketSession(pair);
+  if(session){
+    add(session.open, session.token ? "The real gold market is open" : `The real market is open`,
+      session.open
+        ? `This follows ${session.name}, which is open now (${session.hours}). Prices move on real trading, so the chart is reliable.` + (session.weekendSoon ? " The weekend is close: when the real market shuts, the price can jump at Monday's open, sometimes straight past your stop. Plan to be out before the weekend, or use a smaller position." : "")
+        : `${session.token ? "This token tracks gold, and " : "This contract follows "}${session.name}, which is closed right now (open ${session.hours}). Gate.io still trades it, but with no real market behind it the price drifts on thin trading and can jump when the market reopens. Treat any setup now with extra caution; it is usually better to wait for the open.`);
+  }
+  add(trend==="up" || shortSide, shortSide ? "Big trend (4h) is down: look for shorts" : "Big trend (4h) is up", trendWhy);
+
+  let setup=null, dir=1, entry=null, stop=null, entryHow="";
+  if(!shortSide){
+    const inZone = close1 <= e20 + 0.8*A && close1 >= e50 - 0.5*A;
+    const rsiCalm = R >= 38 && R <= 58;
+    const brokeOut = close1 > hi20 && volX > 1.5 && R < 75;
+    if(trend==="up" && inZone && rsiCalm){
+      setup = "Trend pullback";
+      const atZone = close1 <= e20 + 0.3*A;
+      entry = atZone ? close1 : e20;
+      entryHow = atZone ? `Price (${fmtP(close1)}) is already in the buy zone around the 20-hour average, so the entry is roughly the current price. A limit buy at ${fmtP(close1)} or a little below is fine.` : `Price is a bit above the 20-hour average. Place a limit buy at ${fmtP(e20)} and wait. If it never fills, there is no trade, and that is fine.`;
+      stop = Math.min(swingLow10, entry - 1.5*A) - 0.2*A;
+    } else if(trend!=="down" && brokeOut){
+      setup = "Breakout retest";
+      entry = hi20;
+      entryHow = `Price just closed above its 20-hour high of ${fmtP(hi20)} on ${volX.toFixed(1)}x normal volume. Do not chase. Place a limit buy at the old high (${fmtP(hi20)}): broken ceilings often become floors.`;
+      stop = hi20 - 1.2*A;
+    }
+    add(inZone && rsiCalm, "Pullback to a good buy zone (1h)",
+        `Price is ${fmtP(close1)}. The 20-hour average is ${fmtP(e20)} and the 50-hour average is ${fmtP(e50)}. RSI is ${R.toFixed(0)}. ` +
+        (inZone && rsiCalm ? "Price has dipped back to the averages and momentum has cooled. This is the calm moment to buy in an uptrend, instead of chasing a spike."
+         : !inZone && close1 > e20 ? "Price is stretched above its averages. Buying now means buying after the move; better to wait for a dip."
+         : !inZone ? "Price has fallen through the averages, so the dip may be turning into a drop."
+         : R > 58 ? "Price is near the averages but momentum is still hot (RSI above 58)."
+         : "Momentum is weak (RSI below 38); sellers may still be pushing."));
+    add(brokeOut, "Breakout with strong volume (1h)",
+        `The last 20-hour high was ${fmtP(hi20)}. Last hour's volume was ${volX.toFixed(1)}x the recent average. ` +
+        (brokeOut ? "Price pushed through the ceiling with real buying behind it." : "No breakout right now."));
+  } else {
+    dir = -1;
+    const inZone = close1 >= e20 - 0.8*A && close1 <= e50 + 0.5*A;
+    const rsiCalm = R >= 42 && R <= 62;
+    const brokeDown = close1 < lo20 && volX > 1.5 && R > 25;
+    if(inZone && rsiCalm){
+      setup = "Downtrend rally (short)";
+      const atZone = close1 >= e20 - 0.3*A;
+      entry = atZone ? close1 : e20;
+      entryHow = atZone ? `Price (${fmtP(close1)}) has bounced up into the sell zone around the 20-hour average, so the short entry is roughly the current price.` : `Price is a bit below the 20-hour average. Place a limit sell (open short) at ${fmtP(e20)} and wait. If it never fills, there is no trade.`;
+      stop = Math.max(swingHigh10, entry + 1.5*A) + 0.2*A;
+    } else if(brokeDown){
+      setup = "Breakdown retest (short)";
+      entry = lo20;
+      entryHow = `Price just closed below its 20-hour low of ${fmtP(lo20)} on ${volX.toFixed(1)}x normal volume. Do not chase. Place a limit sell (open short) at the old low (${fmtP(lo20)}): broken floors often become ceilings.`;
+      stop = lo20 + 1.2*A;
+    }
+    add(inZone && rsiCalm, "Rally up to a good sell zone (1h)",
+        `Price is ${fmtP(close1)}. The 20-hour average is ${fmtP(e20)} and the 50-hour average is ${fmtP(e50)}. RSI is ${R.toFixed(0)}. ` +
+        (inZone && rsiCalm ? "In a downtrend, price has bounced back up to the averages and the bounce is running out of steam. This is the calmer place to short, instead of selling after a big drop."
+         : !inZone && close1 < e20 ? "Price is stretched below its averages. Shorting now means selling after the drop; better to wait for a bounce."
+         : !inZone ? "Price has risen through the averages, so the downtrend may be weakening."
+         : R < 42 ? "Price is near the averages but still falling hard (RSI below 42); a sharp bounce is likely first."
+         : "The bounce is strong (RSI above 62); buyers may be taking over."));
+    add(brokeDown, "Breakdown with strong volume (1h)",
+        `The last 20-hour low was ${fmtP(lo20)}. Last hour's volume was ${volX.toFixed(1)}x the recent average. ` +
+        (brokeDown ? "Price dropped through the floor with real selling behind it." : "No breakdown right now."));
+  }
+
+  let plan = null;
+  if(setup){
+    const S = state.settings;
+    const risk = dir*(entry - stop);
+    const riskPct = risk/entry*100;
+    const t1 = entry + dir*1.5*risk;
+    let t2 = entry + dir*3*risk;
+    if(dir>0 && hi4recent > entry + 2*risk && hi4recent < t2) t2 = hi4recent;
+    if(dir<0 && lo4recent < entry - 2*risk && lo4recent > t2) t2 = lo4recent;
+    const okStop = riskPct <= 8 && risk > 0;
+    add(okStop, "Stop is a sensible distance",
+        `The stop is ${riskPct.toFixed(2)}% ${dir>0?"below":"above"} the entry. It sits ${dir>0?"under the recent low":"over the recent high"} and outside normal hourly movement (ATR ${fmtP(A)}, about ${atrPct.toFixed(2)}% per hour). ` +
+        (okStop ? "Close enough to keep the loss small, far enough to survive normal noise." : "That is too wide for a planned trade; the position would have to be tiny. Skip it."));
+    if(okStop){
+      const fee = (fut ? S.ffee : S.fee)/100;
+      const riskUSDT = S.bal * S.risk/100;
+      let qty = riskUSDT / (risk + entry*fee + stop*fee);
+      let notional = qty*entry, capped=false, warn=[];
+      let lev=1, margin=notional, liq=null, liqOK=true, contracts=null, fundDay=null, fundRate=null, tooSmall=false;
+      if(!fut){
+        if(notional > S.bal){ notional = S.bal; qty = S.bal/entry; capped=true; }
+        margin = notional;
+        if(notional < 3) warn.push(`This is a very small order (${fmt2(notional)} USDT). Gate.io has a minimum order size per coin (often a few USDT), so it may be rejected.`);
+      } else {
+        const maxLev = Math.max(1, Math.min(S.maxlev, ci.levMax));
+        const marginBudget = S.bal*0.5; // never lock more than half the balance in one trade
+        lev = Math.min(maxLev, Math.max(1, Math.ceil(notional/marginBudget)));
+        if(notional > marginBudget*lev){ notional = marginBudget*lev; qty = notional/entry; capped=true; }
+        contracts = Math.floor(qty/ci.mult + 1e-9);
+        if(contracts < ci.minSize){ tooSmall = true; }
+        else { qty = contracts*ci.mult; notional = qty*entry; }
+        margin = notional/lev;
+        liq = dir>0 ? entry*(1 - 1/lev + ci.mmr) : entry*(1 + 1/lev - ci.mmr);
+        liqOK = Math.abs(entry-liq) >= 2*risk;
+        fundRate = ci.funding;
+        fundDay = notional * ci.funding * (86400/ci.fundInt) * dir; // positive = you pay
+        add(liqOK, "Liquidation is far beyond the stop",
+          `At ${lev}x leverage with isolated margin, Gate.io would force-close (liquidate) this position near ${fmtP(liq)}, which is ${(Math.abs(entry-liq)/entry*100).toFixed(1)}% away. Your stop is only ${riskPct.toFixed(2)}% away. ` +
+          (liqOK ? "Your stop closes the trade long before liquidation can happen." : "Liquidation is too close to the stop. Skip this trade or use less leverage."));
+        if(tooSmall) warn.push(`At your balance this position is smaller than Gate.io's minimum of ${ci.minSize} contract (${fmtP(ci.minSize*ci.mult)} coins, about ${fmt2(ci.minSize*ci.mult*entry)} USDT). You cannot take it with 1% risk. Pick a cheaper coin or skip it.`);
+      }
+      const lossAtStop = qty*risk + qty*entry*fee + qty*stop*fee;
+      const winT1 = qty*Math.abs(t1-entry) - qty*entry*fee - qty*t1*fee;
+      const winT2 = qty*Math.abs(t2-entry) - qty*entry*fee - qty*t2*fee;
+      const feeShare = (entry*fee + t1*fee)/(1.5*risk);
+      if(capped && fut && session && (session.cat==="forex" || session.cat==="indices" || session.cat==="metals")) warn.push(`This market moves slowly, so with your balance and the ${S.maxlev}x leverage cap the position comes out smaller than a full ${S.risk}% risk (about ${(lossAtStop/S.bal*100).toFixed(2)}% here). That is expected. Do not raise the leverage to make up for it.`);
+      if(feeShare > 0.25) warn.push(`Fees would eat about ${Math.round(feeShare*100)}% of the profit at target 1. The stop is very tight compared with fees; consider skipping or waiting for a bigger setup.`);
+      if(fut && (tooSmall || !liqOK)){
+        checks.push({ok:false, title:"Position can be placed safely", why: warn.join(" ") || "Liquidation is too close to the stop."});
+      } else plan = {dir, entry, stop, t1, t2, risk, riskPct, qty, notional, margin, lev, liq, contracts, fundDay, fundRate, capped, lossAtStop, winT1, winT2, riskUSDT, entryHow, warn, fut};
+    }
+  }
+
+  let waitFor = "";
+  if(!plan){
+    if(trend==="down" && !fut) waitFor = `Wait for the 4-hour trend to turn: price back above the 50 average (${fmtP(E50)}) and that average turning up. Until then, no buys. (On futures, this downtrend could offer a short.)`;
+    else if(shortSide) waitFor = close1 < e20 - 0.8*A ? `The downtrend is clear but price is stretched lower. A bounce toward ${fmtP(e20)} (the 20-hour average) with RSI around 45-60 would be the next short zone.` : `Wait for the bounce to stall below the 50-hour average (${fmtP(e50)}) with RSI between 42 and 62, or a high-volume break below ${fmtP(lo20)}.`;
+    else if(trend==="sideways") waitFor = `Wait for a clean breakout above ${fmtP(hi20)} on strong volume, or for the 4-hour averages to line up (price above ${fmtP(E50)}, 50 above 200).`;
+    else if(close1 > e20 + 0.8*A) waitFor = `The trend is fine but price is stretched. A dip toward ${fmtP(e20)} (the 20-hour average) with RSI cooling to 40-55 would be the next buy zone.`;
+    else waitFor = `Wait for price to stabilise above the 50-hour average (${fmtP(e50)}) with RSI between 38 and 58.`;
+  }
+
+  return {pair, market, session, ci, price, chg24, trend, setup, plan, checks, waitFor, h1, e20_1, e50_1, R, A, atrPct, E50, E200};
+}
+
+/* ---------- rendering the analysis ---------- */
+function verdictHTML(a){
+  if(a.plan) return `<span class="pill good">${a.plan.dir<0?"Short":"Long"} setup: ${esc(a.setup.replace(" (short)",""))}</span>`;
+  if(a.trend==="down" && a.market!=="futures") return `<span class="pill bad">Stand aside: downtrend</span>`;
+  return `<span class="pill warn">No trade right now</span>`;
+}
+function renderAnalysis(a){
+  const S = state.settings;
+  const passed = a.checks.filter(c=>c.ok).length;
+  const mk = a.market==="futures" ? "Futures" : "Spot";
+  let html = `<div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <h2 style="margin:0">${esc(a.pair.replace("_","/"))} <span class="pill">${mk}</span> &nbsp; ${fmtP(a.price)} <span class="${a.chg24>=0?"good":"bad"}" style="font-size:14px">${a.chg24==null?"":pct(a.chg24)+" 24h"}</span></h2>
+      ${verdictHTML(a)}
+    </div>
+    <canvas id="chart" height="300" style="margin-top:12px"></canvas>
+    <p class="note">Last 120 hours. <span style="color:var(--accent)">Blue</span> = 20-hour average, <span style="color:var(--warn)">orange</span> = 50-hour average.${a.plan?" Dashed lines: green = targets, grey = entry, red = stop.":""}</p>
+  </div>`;
+
+  if(a.plan){
+    const p = a.plan, L = p.dir>0;
+    const money = u => `${fmt2(u)} USDT <span class="muted">(${php(u)})</span>`;
+    const placeSteps = !p.fut ? `
+        <li>${esc(p.entryHow)}</li>
+        <li>As soon as you are filled, set a <b>stop-limit sell</b> at ${fmtP(p.stop)} for the full amount.</li>
+        <li>Set a <b>limit sell</b> for half at ${fmtP(p.t1)}. When it fills, move your stop up to your entry (${fmtP(p.entry)}) so the rest of the trade cannot lose.</li>
+        <li>Leave the second half to run to ${fmtP(p.t2)}.</li>
+        <li>If none of this has happened in about 2 days, consider closing: the idea did not work as expected.</li>` : `
+        <li>On Gate.io Futures (USDT perpetual, ${esc(a.pair)}), set margin mode to <b>Isolated</b> and leverage to <b>${p.lev}x</b> before opening.</li>
+        <li>${esc(p.entryHow)} Size: <b>${p.contracts} contract${p.contracts===1?"":"s"}</b> (${fmtP(p.qty)} coins).</li>
+        <li>Straight after the fill, set the <b>stop-loss</b> (TP/SL) at ${fmtP(p.stop)}, closing the full position.</li>
+        <li>Set a <b>take-profit</b> for half at ${fmtP(p.t1)}. When it fills, move the stop to your entry (${fmtP(p.entry)}).</li>
+        <li>Let the rest run to ${fmtP(p.t2)}. If nothing has happened in about 2 days, consider closing; funding keeps costing money while you wait.</li>`;
+    html += `<div class="flex2">
+    <div class="card"><h2>The plan: ${L?"buy (long)":"sell (short)"}</h2>
+      <table class="plan">
+        <tr><td>${L?"Buy":"Open short"} at (entry)</td><td><b>${fmtP(p.entry)}</b></td></tr>
+        <tr><td>Stop-loss</td><td><b class="bad">${fmtP(p.stop)}</b> <span class="muted">(${p.riskPct.toFixed(2)}% ${L?"below":"above"} entry)</span></td></tr>
+        <tr><td>Target 1 (close half)</td><td><b class="good">${fmtP(p.t1)}</b> <span class="muted">1.5R</span></td></tr>
+        <tr><td>Target 2 (close the rest)</td><td><b class="good">${fmtP(p.t2)}</b> <span class="muted">${(Math.abs(p.t2-p.entry)/p.risk).toFixed(1)}R</span></td></tr>
+        <tr><td>Position value</td><td><b>${money(p.notional)}</b> <span class="muted">${fmtP(p.qty)} coins</span></td></tr>
+        ${p.fut?`<tr><td>Leverage / margin</td><td><b>${p.lev}x isolated</b>, margin ${money(p.margin)}</td></tr>
+        <tr><td>Liquidation price (approx.)</td><td class="warn">${fmtP(p.liq)}</td></tr>
+        <tr><td>Funding now</td><td>${(p.fundRate*100).toFixed(4)}% per 8h: you would ${p.fundDay>=0?"pay":"receive"} about ${fmt2(Math.abs(p.fundDay))} USDT per day</td></tr>`:""}
+        <tr><td>If the stop is hit</td><td class="bad">about -${money(p.lossAtStop)}, ${(p.lossAtStop/S.bal*100).toFixed(2)}% of account</td></tr>
+        <tr><td>If target 1 is hit (all)</td><td class="good">about +${money(p.winT1)}, ${(p.winT1/S.bal*100).toFixed(2)}%</td></tr>
+        <tr><td>If target 2 is hit (all)</td><td class="good">about +${money(p.winT2)}, ${(p.winT2/S.bal*100).toFixed(2)}%</td></tr>
+      </table>
+      <p class="note">Sized so that the stop costs about ${S.risk}% of your ${php(S.bal)} (${fmt2(S.bal)} USDT) balance, fees included at ${p.fut?S.ffee:S.fee}% per side.${p.fut?" Funding is not included; it changes every 8 hours.":""} Change these in Settings.${p.capped?(p.fut?" <b>Note:</b> to keep margin under half your balance at max leverage, the size is capped and the real risk is smaller.":" <b>Note:</b> the ideal size was bigger than your whole balance, so it is capped at your balance and the real risk is smaller."):""}</p>
+      ${p.warn.length?`<p class="warn">${p.warn.map(esc).join("<br>")}</p>`:""}
+      <button class="btn" id="logPlan">Log this plan in my journal</button>
+    </div>
+    <div class="card"><h2>How to place it on Gate.io</h2>
+      <ol>${placeSteps}</ol>
+      <p class="note">Why these levels: the stop goes ${L?"under the recent swing low":"over the recent swing high"} and outside normal hourly noise. Targets are set in multiples of your risk ("R") so a win is always bigger than a loss. With 1.5R and 3R targets you can be right less than half the time and still come out ahead.</p>
+    </div></div>`;
+  }
+
+  html += timingHTML(a);
+  html += `<div class="card"><h2>Why: the checklist (${passed} of ${a.checks.length} pass)</h2><ul class="checks">` +
+    a.checks.map(c=>`<li><span class="mark ${c.ok?"good":"bad"}">${c.ok?"✓":"✗"}</span><b>${esc(c.title)}</b><br><span class="note" style="color:var(--ink)">${esc(c.why)}</span></li>`).join("") +
+    `</ul>` + (a.plan?"":`<h3>What would make this a trade</h3><p>${esc(a.waitFor)}</p>`) +
+    `<p class="note">Hourly volatility (ATR): ${fmtP(a.A)} (${a.atrPct.toFixed(2)}%). RSI(14, 1h): ${a.R.toFixed(0)}. These are rules of thumb from classic technical analysis, not predictions. Always look at the chart yourself and ask: "where would I be wrong?"</p></div>`;
+
+  $("result").innerHTML = html;
+  drawChart($("chart"), a);
+  if(a.plan){ $("logPlan").onclick = () => prefillJournal(a); applyLockToButton($("logPlan")); }
+}
+
+/* ---------- timing (all shown in Manila time) ---------- */
+const MNL = "Asia/Manila";
+const tMNL = (d, withDay) => new Intl.DateTimeFormat("en-US", Object.assign({timeZone:MNL, hour:"numeric", minute:"2-digit"}, withDay?{weekday:"short"}:{})).format(d);
+const hourLabel = h => { const x = ((h%24)+24)%24; return (x%12===0?12:x%12) + (x<12?" AM":" PM"); };
+function zoneOffsetMin(zone, d=new Date()){ const a = new Date(d.toLocaleString("en-US",{timeZone:zone})), b = new Date(d.toLocaleString("en-US",{timeZone:"UTC"})); return Math.round((a-b)/60000); }
+// convert a local clock time in a zone to a Manila clock label (today's daylight-saving rules)
+function toManila(zone, hh, mm=0){ let m = hh*60+mm - zoneOffsetMin(zone) + 480; m = ((m%1440)+1440)%1440; const h = Math.floor(m/60), mi = m%60; return (h%12===0?12:h%12) + (mi?":"+String(mi).padStart(2,"0"):"") + (h<12?" AM":" PM"); }
+function sessionsText(){
+  return [
+    ["Asia (Tokyo, Hong Kong, Manila)", `${toManila("Asia/Tokyo",9)} to ${toManila("Asia/Tokyo",18)}`],
+    ["London", `${toManila("Europe/London",8)} to ${toManila("Europe/London",17)}`],
+    ["New York", `${toManila("America/New_York",8)} to ${toManila("America/New_York",17)}`],
+    ["London + New York overlap (usually the busiest)", `${toManila("America/New_York",8)} to ${toManila("Europe/London",17)}`]
+  ];
+}
+function activityByHour(h1){
+  const cs = h1.slice(-288); const sum = new Array(24).fill(0), cnt = new Array(24).fill(0);
+  cs.forEach(c=>{ const h = (new Date(c.t*1000).getUTCHours()+8)%24; sum[h] += (c.h-c.l)/c.c; cnt[h]++; });
+  const avg = sum.map((s,i)=>cnt[i]?s/cnt[i]:0);
+  const max = Math.max(...avg)||1; const sorted = avg.slice().sort((a,b)=>a-b); const median = sorted[12]||max;
+  // best and second-best 3-hour windows (wrapping around midnight)
+  const win = s => avg[s]+avg[(s+1)%24]+avg[(s+2)%24];
+  const order = [...Array(24).keys()].sort((a,b)=>win(b)-win(a));
+  const best = order[0]; const second = order.find(s => Math.min(Math.abs(s-best), 24-Math.abs(s-best)) >= 5);
+  return {avg, max, median, best, second};
+}
+function firstFridayNY(d=new Date()){
+  // is the given day (New York date) the first Friday of its month?
+  const ny = new Date(d.toLocaleString("en-US",{timeZone:"America/New_York"}));
+  return {isFirstFri: ny.getDay()===5 && ny.getDate()<=7, ny};
+}
+function newsWarning(){
+  const now = new Date();
+  const checks = [0,1].map(add=>{ const d = new Date(now.getTime()+add*864e5); return Object.assign(firstFridayNY(d), {add}); });
+  const hit = checks.find(c=>c.isFirstFri);
+  if(!hit) return null;
+  const nfp = toManila("America/New_York",8,30);
+  return `${hit.add===0?"Today":"Tomorrow"} (New York date) is usually the US jobs report day. It comes out around ${nfp} Manila time and often moves gold, forex, stock indices and crypto sharply for about an hour. Avoid opening a trade in the 30 minutes before, and expect bigger swings right after.`;
+}
+function timingHTML(a){
+  const now = new Date();
+  const act = activityByHour(a.h1);
+  const curH = (now.getUTCHours()+8)%24;
+  const lvl = act.avg[curH] >= act.median*1.25 ? ["busy","good"] : act.avg[curH] <= act.median*0.75 ? ["quiet","warn"] : ["normal",""];
+  const bars = act.avg.map((v,h)=>`<div title="${hourLabel(h)}: average hourly range ${(v*100).toFixed(2)}%" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px">
+      <div style="width:100%;height:${Math.max(2,Math.round(v/act.max*70))}px;background:${h===curH?"var(--warn)":"var(--accent)"};border-radius:3px 3px 0 0;opacity:${h===curH?1:.75}"></div>
+      <div style="font-size:9px;color:var(--muted)">${h%3===0?hourLabel(h).replace(" ",""):"&nbsp;"}</div></div>`).join("");
+  const nextClose = new Date(Math.floor(now.getTime()/3600000+1)*3600000);
+  let items = [];
+  items.push(`<li><b>Right now (${tMNL(now,true)})</b> this market is <span class="${lvl[1]}">${lvl[0]}</span> compared with its usual day.${lvl[0]==="quiet"?" Quiet hours give more fake moves and slower trades; a setup that appears now is better checked again at the busy time.":""}</li>`);
+  items.push(`<li><b>Busiest hours lately:</b> about ${hourLabel(act.best)} to ${hourLabel(act.best+3)}${act.second!=null?`, and ${hourLabel(act.second)} to ${hourLabel(act.second+3)}`:""}. Suggested check-in times for this market: <b>${hourLabel(act.best)}</b>${act.second!=null?` and <b>${hourLabel(act.second)}</b>`:""}.</li>`);
+  if(a.plan){
+    const p = a.plan, L = p.dir>0;
+    const expires = new Date(now.getTime()+6*3600000);
+    items.push(`<li><b>Confirm at ${tMNL(nextClose)}</b>, when this hour's candle closes. Take the trade only if that candle closes ${L?"green (higher than it opened)":"red (lower than it opened)"} and is still ${L?"above":"below"} the stop (${fmtP(p.stop)}). Prices often fake a move inside the hour; the close is what counts.</li>`);
+    items.push(`<li><b>This plan is valid until ${tMNL(expires,true)}.</b> Cancel it earlier if price touches the stop (${fmtP(p.stop)}) or target 1 (${fmtP(p.t1)}) before your entry fills. After that, run a fresh analysis instead of using old numbers.</li>`);
+    if(p.fut && a.ci && a.ci.fundNext){
+      const fn = new Date(a.ci.fundNext*1000); const mins = Math.round((fn-now)/60000);
+      const pay = p.fundDay>0;
+      items.push(`<li><b>Next funding: ${tMNL(fn,true)}</b> (in about ${mins>=60?Math.floor(mins/60)+"h "+(mins%60)+"m":mins+" min"}). At the current rate a ${L?"long":"short"} would <span class="${pay?"bad":"good"}">${pay?"pay":"receive"}</span> about ${fmt2(Math.abs(p.fundDay)/(86400/a.ci.fundInt))} USDT.${pay && mins>=0 && mins<=60?` <span class="warn">You would pay funding soon after opening. Consider waiting until after ${tMNL(fn)}.</span>`:""} Funding is charged three times a day (8 AM, 4 PM and midnight Manila time for most contracts).</li>`);
+    }
+  }
+  const news = newsWarning();
+  items.push(`<li><b>Big news:</b> ${news?`<span class="warn">${esc(news)}</span> `:""}Major US data usually comes out at ${toManila("America/New_York",8,30)} Manila time on weekdays, and US interest-rate decisions around ${toManila("America/New_York",14)}. Check the free calendar at <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">forexfactory.com/calendar</a> (red folders = big events) before you trade.</li>`);
+  return `<div class="card"><h2>When to trade (Manila time)</h2>
+    <div style="display:flex;gap:2px;align-items:flex-end;height:90px;margin:4px 0 10px">${bars}</div>
+    <p class="note">How much ${esc(a.pair)} usually moves in each hour of the day (last ~12 days). Orange is the current hour. Taller bars mean busier hours: more movement and more reliable signals, but also faster losses if you are wrong.</p>
+    <ul class="checks">${items.join("")}</ul>
+    <p class="note">No tool knows the perfect moment. Good timing just means trading when the market is active, waiting for confirmation, and staying away from known traps.</p></div>`;
+}
+
+/* ---------- chart ---------- */
+function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function setupCanvas(cv){
+  const dpr = window.devicePixelRatio||1; const w = cv.clientWidth, h = +cv.getAttribute("height");
+  cv.width = w*dpr; cv.height = h*dpr; cv.style.height = h+"px"; cv.setAttribute("height", h);
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); return {ctx,w,h};
+}
+function drawChart(cv, a){
+  const N = 120; const cs = a.h1.slice(-N); const off = a.h1.length - cs.length;
+  const e20 = a.e20_1.slice(off), e50 = a.e50_1.slice(off);
+  const {ctx,w,h} = setupCanvas(cv);
+  const pad = {l:8,r:70,t:10,b:18};
+  let ymin = Math.min(...cs.map(c=>c.l)), ymax = Math.max(...cs.map(c=>c.h));
+  if(a.plan){ ymin = Math.min(ymin, a.plan.stop, a.plan.t2); ymax = Math.max(ymax, a.plan.t2, a.plan.stop); }
+  const span = ymax-ymin || 1; ymin -= span*0.04; ymax += span*0.04;
+  const X = i => pad.l + (i+0.5)*(w-pad.l-pad.r)/cs.length;
+  const Y = v => pad.t + (ymax-v)/(ymax-ymin)*(h-pad.t-pad.b);
+  const bw = Math.max(1, (w-pad.l-pad.r)/cs.length*0.65);
+  const good=cssVar("--good"), bad=cssVar("--bad"), muted=cssVar("--muted"), line=cssVar("--line");
+  ctx.font = "11px system-ui"; ctx.fillStyle = muted; ctx.strokeStyle = line; ctx.lineWidth = 1;
+  for(let k=0;k<=4;k++){ const v = ymin + (ymax-ymin)*k/4; const y = Y(v); ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke(); ctx.fillText(fmtP(v), w-pad.r+4, y+4); }
+  cs.forEach((c,i)=>{ const col = c.c>=c.o?good:bad; ctx.strokeStyle=col; ctx.fillStyle=col;
+    ctx.beginPath(); ctx.moveTo(X(i),Y(c.h)); ctx.lineTo(X(i),Y(c.l)); ctx.stroke();
+    const y1=Y(Math.max(c.o,c.c)), y2=Y(Math.min(c.o,c.c)); ctx.fillRect(X(i)-bw/2, y1, bw, Math.max(1,y2-y1)); });
+  const pl = (arr,col) => { ctx.strokeStyle=col; ctx.lineWidth=1.6; ctx.beginPath(); let s=false; arr.forEach((v,i)=>{ if(v==null) return; if(!s){ctx.moveTo(X(i),Y(v)); s=true;} else ctx.lineTo(X(i),Y(v)); }); ctx.stroke(); ctx.lineWidth=1; };
+  pl(e20, cssVar("--accent")); pl(e50, cssVar("--warn"));
+  if(a.plan){
+    const hl = (v,col,lab) => { ctx.setLineDash([5,4]); ctx.strokeStyle=col; ctx.beginPath(); ctx.moveTo(pad.l,Y(v)); ctx.lineTo(w-pad.r,Y(v)); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle=col; ctx.fillText(lab, pad.l+4, Y(v)-3); };
+    hl(a.plan.entry, muted, "entry"); hl(a.plan.stop, bad, "stop"); hl(a.plan.t1, good, "target 1"); hl(a.plan.t2, good, "target 2");
+  }
+}
+
+/* ---------- analyze tab wiring ---------- */
+function currentMarket(){ return $("market").value; }
+function refreshLock(){
+  const f = futuresStatus(); const opt = $("market").querySelector('option[value="futures"]');
+  opt.disabled = !f.unlocked; opt.textContent = f.unlocked ? "Futures (long or short)" : "Futures (locked: spot first)";
+  if(!f.unlocked && $("market").value==="futures") $("market").value = "spot";
+  $("lockNote").textContent = f.unlocked ? "" : `Futures unlock after 15 closed trades or 14 days of journaling (you have ${f.closed} closed, ${f.days} day${f.days===1?"":"s"}). You can unlock early in Settings.`;
+  $("futStatus").innerHTML = f.unlocked ? `<span class="good">Futures are unlocked${f.manual?" (unlocked manually)":""}.</span> Max leverage ${state.settings.maxlev}x, isolated margin.` : `<span class="warn">Locked while you practise on spot.</span> Progress: ${f.closed} of 15 closed trades, ${f.days} of 14 days.`;
+  $("futUnlock").classList.toggle("hidden", f.unlocked);
+  $("scanMarket").textContent = $("market").value;
+}
+async function runAnalyze(){
+  const pair = $("pair").value.trim().toUpperCase().replace("/","_");
+  if(!/^[A-Z0-9]+_[A-Z0-9]+$/.test(pair)){ $("status").textContent = "Use the format COIN_USDT, for example ETH_USDT."; return; }
+  $("pair").value = pair; $("go").disabled = true; $("status").textContent = "Fetching prices from Gate.io...";
+  try{ const a = await analyze(pair, currentMarket()); renderAnalysis(a); $("status").textContent = "Updated " + new Date().toLocaleTimeString(); }
+  catch(e){ $("result").innerHTML = ""; $("status").innerHTML = `<span class="bad">Could not analyze ${esc(pair)} (${esc(currentMarket())}): ${esc(e.message)}. Check the pair name and your internet connection.</span>`; }
+  finally{ $("go").disabled = false; }
+}
+$("go").onclick = runAnalyze;
+$("pair").addEventListener("keydown", e=>{ if(e.key==="Enter") runAnalyze(); });
+$("market").onchange = ()=>{ refreshLock(); fillPairList(); };
+
+/* ---------- instrument categories ---------- */
+const CATS = {
+  metals:  {label:"Gold & metals", spot:["PAXG_USDT","XAUT_USDT"], fut:["XAU_USDT","XAG_USDT","XPT_USDT","XPD_USDT","PAXG_USDT","XAUT_USDT"]},
+  stocks:  {label:"US stocks & ETFs", spot:[], fut:["NVDA_USDT","AAPL_USDT","TSLA_USDT","MSFT_USDT","AMZN_USDT","GOOGL_USDT","META_USDT","COIN_USDT","MSTR_USDT","HOOD_USDT","CRCL_USDT","SPY_USDT","QQQ_USDT","AMD_USDT","NFLX_USDT","PLTR_USDT","AVGO_USDT","ORCL_USDT","INTC_USDT","BABA_USDT"]},
+  indices: {label:"Stock indices", spot:[], fut:["SPX500_USDT","NAS100_USDT","US30_USDT","HK50_USDT"]},
+  forex:   {label:"Forex", spot:[], fut:["EURUSD_USDT","GBPUSD_USDT","USDJPY_USDT","AUDUSD_USDT"]},
+  energy:  {label:"Oil & gas", spot:[], fut:["CL_USDT","NG_USDT"]}
+};
+const NONCRYPTO = new Set(Object.values(CATS).flatMap(c=>c.fut.concat(c.spot)));
+const STOCK_TOKEN = /^(AAPL|TSLA|NVDA|MSFT|AMZN|GOOGL|META|SPY|QQQ|COIN|MSTR|HOOD|CRCL|AMD|NFLX|PLTR|AVGO|ORCL|INTC|BABA)(X|ON|G)?_USDT$/;
+function categoryOf(pair){
+  for(const [k,c] of Object.entries(CATS)) if(c.fut.includes(pair) || c.spot.includes(pair)) return k;
+  if(STOCK_TOKEN.test(pair)) return "stocks";
+  return "crypto";
+}
+// Real-world trading hours of the market each contract follows. Gate.io's contracts trade 24/7, the real markets do not.
+function nyTime(){ const f = new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York", weekday:"short", hour:"numeric", minute:"numeric", hour12:false}).formatToParts(new Date());
+  const g = t => f.find(x=>x.type===t).value; return {day:g("weekday"), mins:(+g("hour")%24)*60 + +g("minute")}; }
+function hkTime(){ const f = new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Hong_Kong", weekday:"short", hour:"numeric", minute:"numeric", hour12:false}).formatToParts(new Date());
+  const g = t => f.find(x=>x.type===t).value; return {day:g("weekday"), mins:(+g("hour")%24)*60 + +g("minute")}; }
+function marketSession(pair){
+  const cat = categoryOf(pair); if(cat==="crypto") return null;
+  const ny = nyTime(); const wkday = !["Sat","Sun"].includes(ny.day);
+  let open, name, hours;
+  if(cat==="stocks" || (cat==="indices" && pair!=="HK50_USDT")){
+    open = wkday && ny.mins >= 570 && ny.mins < 960; name = "the US stock market"; hours = "Mon-Fri 9:30 AM-4:00 PM New York time, which is about 10:30 PM-5:00 AM Philippine time (9:30 PM-4:00 AM from March to early November)";
+  } else if(pair==="HK50_USDT"){
+    const hk = hkTime(); open = !["Sat","Sun"].includes(hk.day) && ((hk.mins>=570 && hk.mins<720) || (hk.mins>=780 && hk.mins<960)); name = "the Hong Kong stock market"; hours = "Mon-Fri 9:30 AM-12:00 PM and 1:00-4:00 PM Philippine time";
+  } else {
+    // gold, metals, forex, oil: Sunday 6 PM to Friday 5 PM New York, with a 1-hour daily break
+    const d = ny.day, m = ny.mins;
+    open = !(d==="Sat" || (d==="Sun" && m<1080) || (d==="Fri" && m>=1020) || (m>=1020 && m<1080));
+    name = cat==="forex" ? "the forex market" : cat==="energy" ? "the oil and gas market" : "the gold and metals market";
+    hours = "from about Monday 7 AM to Saturday 6 AM Philippine time, nearly 24 hours a day";
+  }
+  const weekendSoon = (ny.day==="Fri" && ny.mins>=720) || ny.day==="Sat" || (ny.day==="Sun" && ny.mins<1080);
+  return {cat, open, name, hours, weekendSoon, token: pair==="PAXG_USDT"||pair==="XAUT_USDT"};
+}
+
+/* ---------- scanner ---------- */
+const SKIP = /^(USDC|USDT|DAI|TUSD|FDUSD|BUSD|USDD|USDE|PYUSD|USD1|EUR|EURC|EURT|GUSD|USDP|PAXG|XAUT|WBTC|STETH|WETH|WBETH)_/;
+const LEVERED = /\d+[LS]_USDT$/;
+async function topPairs(n, market, cat="crypto"){
+  const t = await tickers(market);
+  const name = x => market==="futures" ? x.contract : x.currency_pair;
+  const vol = x => market==="futures" ? +(x.volume_24h_quote||x.volume_24h_settle||0) : +x.quote_volume;
+  let list;
+  if(cat==="crypto") list = t.filter(x=>name(x) && name(x).endsWith("_USDT") && !SKIP.test(name(x)) && !LEVERED.test(name(x)) && !NONCRYPTO.has(name(x)) && !STOCK_TOKEN.test(name(x)));
+  else { const want = new Set(market==="futures" ? CATS[cat].fut : CATS[cat].spot); list = t.filter(x=>want.has(name(x))); }
+  return list.sort((a,b)=>vol(b)-vol(a)).slice(0,n).map(name);
+}
+function fillPairList(){
+  const m = currentMarket();
+  Promise.all(["metals","stocks","indices","forex","energy","crypto"].map(c=>topPairs(c==="crypto"?300:30, m, c).catch(()=>[]))).then(l=>l.flat()).then(ps=>{ $("pairlist").innerHTML = ps.map(p=>`<option value="${esc(p)}">`).join(""); }).catch(()=>{});
+}
+async function runScan(catsArg){
+  const n = +$("scanN").value, market = currentMarket();
+  const cats = Array.isArray(catsArg) && catsArg.length ? catsArg : [$("scanCat").value];
+  $("scanGo").disabled = true;
+  const tbl = $("scanTable");
+  tbl.innerHTML = `<tr><th>Pair</th><th>Price</th><th>Big trend</th><th>Verdict</th><th>Entry</th><th>Stop</th><th>Target 1</th><th>Target 2</th><th></th></tr>`;
+  try{
+    $("scanStatus").textContent = "Getting the list...";
+    const notes = []; let pairs = [];
+    for(const cat of cats){
+      if(cat!=="crypto" && market==="spot" && !CATS[cat].spot.length){
+        const f = futuresStatus();
+        notes.push(`${CATS[cat].label} can only be traded as futures on Gate.io` + (f.unlocked ? " (choose Futures on the Analyze tab)." : ` (futures still locked: ${f.closed} of 15 closed trades, ${f.days} of 14 days).`));
+        continue;
+      }
+      pairs = pairs.concat((await topPairs(n, market, cat)).filter(p=>!pairs.includes(p)));
+    }
+    const label = cats.map(c=>CATS[c]?CATS[c].label:"Crypto").join(" + ");
+    if(!pairs.length){ $("scanStatus").innerHTML = `<span class="warn">${esc(notes.join(" ") || "Gate.io lists nothing in this category for this market right now.")}</span>`; return; }
+    let found = 0;
+    for(let i=0;i<pairs.length;i++){
+      $("scanStatus").textContent = `Checking ${pairs[i]} (${i+1} of ${pairs.length})...`;
+      let a=null, err=null; try{ a = await analyze(pairs[i], market); }catch(e){ err=e.message; }
+      const tr = document.createElement("tr"); tr.style.cursor="pointer";
+      if(a){ if(a.plan) found++;
+        tr.innerHTML = `<td><b>${esc(a.pair)}</b>${a.session && !a.session.open?' <span class="pill warn" title="The real market is closed">closed</span>':""}</td><td>${fmtP(a.price)}</td><td class="${a.trend==="up"?"good":a.trend==="down"?"bad":"warn"}">${a.trend}</td><td>${verdictHTML(a)}</td><td>${a.plan?fmtP(a.plan.entry):"-"}</td><td>${a.plan?fmtP(a.plan.stop):"-"}</td><td>${a.plan?fmtP(a.plan.t1):"-"}</td><td>${a.plan?fmtP(a.plan.t2):"-"}</td><td>${a.plan?'<button class="btn addj" style="padding:3px 10px">Add to journal</button>':""}</td>`;
+        if(a.plan){ const bt = tr.querySelector(".addj"); bt.onclick = ev => { ev.stopPropagation(); prefillJournal(a); }; applyLockToButton(bt); }
+        tr.onclick = ()=>{ showTab("analyze"); $("pair").value=a.pair; renderAnalysis(a); $("status").textContent="From scan at "+new Date().toLocaleTimeString(); };
+        if(a.plan) tbl.insertBefore(tr, tbl.rows[1]||null); else tbl.appendChild(tr);
+      } else { tr.innerHTML = `<td>${esc(pairs[i])}</td><td colspan="8" class="muted">skipped: ${esc(err)}</td>`; tbl.appendChild(tr); }
+      await sleep(250);
+    }
+    $("scanStatus").textContent = `Done at ${new Date().toLocaleTimeString()} (${label}, ${market}). ${found} setup${found===1?"":"s"} found out of ${pairs.length}. ${found===0?"No setups is a normal answer; it means wait.":""} ${notes.join(" ")}`;
+  }catch(e){ $("scanStatus").innerHTML = `<span class="bad">Scan failed: ${esc(e.message)}</span>`; }
+  finally{ $("scanGo").disabled = false; }
+}
+$("scanGo").onclick = () => runScan();
+
+/* ---------- journal ---------- */
+let editingId = null;
+const JF = ["date","pair","market","side","setup","entry","stop","target","size","lev","reason","xdate","exit","funding","how","lesson"];
+const NUMF = ["entry","stop","target","size","lev","exit","funding"];
+const num = s => { const x = +String(s).replace(/,/g,""); return isFinite(x)?x:null; };
+function prefillJournal(a){
+  clearForm(); showTab("journal");
+  const p = a.plan;
+  $("j_date").value = today(); $("j_pair").value = a.pair; $("j_setup").value = a.setup;
+  $("j_market").value = p.fut ? "Futures" : "Spot"; $("j_side").value = p.dir>0 ? "Long" : "Short";
+  $("j_entry").value = num(fmtP(p.entry)); $("j_stop").value = num(fmtP(p.stop));
+  $("j_target").value = num(fmtP(p.t2)); $("j_size").value = p.notional.toFixed(2); $("j_lev").value = p.fut ? p.lev : "";
+  $("j_reason").value = `${a.setup}. ` + a.checks.filter(c=>c.ok).map(c=>c.title).join("; ") + `. I'm wrong if price closes ${p.dir>0?"below":"above"} the stop.`;
+  $("j_msg").textContent = "Filled in from the plan. Edit anything that differs from what you actually did, then Save.";
+}
+function clearForm(){ editingId=null; JF.forEach(f=>{ $("j_"+f).value=""; }); $("j_setup").selectedIndex=0; $("j_market").value="Spot"; $("j_side").value="Long"; $("j_date").value=today(); $("jFormTitle").textContent="Log a trade"; $("j_msg").textContent=""; }
+function tradeCalc(t){
+  const fut = t.market==="Futures", dir = t.side==="Short" ? -1 : 1;
+  const fee = (fut ? state.settings.ffee : state.settings.fee)/100;
+  const qty = t.size && t.entry ? t.size / t.entry : 0;
+  const plannedRisk = qty*Math.abs(t.entry - t.stop);
+  if(t.exit==null || t.exit==="" || !isFinite(t.exit)) return {qty, plannedRisk, open:true};
+  const pnl = dir*qty*(t.exit - t.entry) - t.size*fee - qty*t.exit*fee - (+t.funding||0);
+  return {qty, plannedRisk, open:false, pnl, r: plannedRisk>0 ? pnl/plannedRisk : null};
+}
+$("j_save").onclick = () => {
+  const t = {};
+  JF.forEach(f=>{ t[f] = $("j_"+f).value.trim(); });
+  NUMF.forEach(f=>{ t[f] = t[f]===""?null:num(t[f]); });
+  t.pair = t.pair.toUpperCase().replace("/","_");
+  if(!t.date || !t.pair || !t.entry || !t.size){ $("j_msg").innerHTML = `<span class="bad">Please fill in at least date, pair, entry price and position value.</span>`; return; }
+  if(t.stop==null){ $("j_msg").innerHTML = `<span class="bad">Every trade needs a stop price. If you did not set one, write the price where you would have closed. Learning to always set one is the point.</span>`; return; }
+  if(t.side==="Short" && t.market!=="Futures"){ $("j_msg").innerHTML = `<span class="bad">Shorts are only possible on futures. Change Market to Futures or Direction to Long.</span>`; return; }
+  if((t.side==="Long" && t.stop>=t.entry) || (t.side==="Short" && t.stop<=t.entry)){ $("j_msg").innerHTML = `<span class="bad">The stop should be ${t.side==="Long"?"below":"above"} the entry for a ${t.side.toLowerCase()} trade.</span>`; return; }
+  if(t.market==="Futures" && t.lev > state.settings.maxlev) $("j_msg").dataset.levwarn = `Leverage ${t.lev}x is above your ${state.settings.maxlev}x limit.`; else delete $("j_msg").dataset.levwarn;
+  if(t.exit!=null && !t.xdate) t.xdate = today();
+  const nowMs = Date.now();
+  if(editingId){ const i = state.trades.findIndex(x=>x.id===editingId); if(i>=0){ const old = state.trades[i];
+      state.trades[i] = Object.assign({id:editingId, savedAt:old.savedAt, inSession:old.inSession, sessionDate:old.sessionDate, closedAt:old.closedAt}, t);
+      if(t.exit!=null && !old.closedAt) state.trades[i].closedAt = nowMs; if(t.exit==null) delete state.trades[i].closedAt; } }
+  else { const w = currentWindow(); t.id = nowMs.toString(36)+Math.random().toString(36).slice(2,6); t.savedAt = nowMs; t.inSession = !!(w && w.phase==="open"); t.sessionDate = w && w.phase==="open" ? w.key : null; if(t.exit!=null) t.closedAt = nowMs; state.trades.push(t); }
+  saveState(); renderJournal(); renderStats(); refreshLock(); renderTonight();
+  const warn = [dayWarnings(t.date), $("j_msg").dataset.levwarn].filter(Boolean).join(" ");
+  clearForm(); $("j_msg").innerHTML = "Saved." + (warn?` <span class="warn">${esc(warn)}</span>`:"");
+};
+$("j_clear").onclick = clearForm;
+function dayWarnings(date){
+  const S = state.settings; const opened = state.trades.filter(t=>t.date===date).length;
+  const d = dailyRows().find(r=>r.date===date);
+  if(d && d.ret <= -S.maxloss) return `You are down ${d.ret.toFixed(2)}% today, past your ${S.maxloss}% daily limit. Your rule says: stop trading for today.`;
+  if(opened > S.maxt) return `That is trade number ${opened} opened today; your limit is ${S.maxt}. Was this one really in your plan?`;
+  return "";
+}
+function renderJournal(){
+  const rows = state.trades.slice().sort((a,b)=> (b.date||"").localeCompare(a.date||""));
+  let h = `<tr><th>Opened</th><th>Pair</th><th>Type</th><th>Setup</th><th>Entry</th><th>Stop</th><th>Exit</th><th>Result</th><th>R</th><th></th></tr>`;
+  if(!rows.length) h += `<tr><td colspan="10" class="muted">No trades yet. Use "Log this plan in my journal" from an analysis, or fill in the form above.</td></tr>`;
+  rows.forEach(t=>{ const c = tradeCalc(t);
+    h += `<tr><td>${esc(t.date)}</td><td>${esc(t.pair)}</td><td>${esc(t.market)} ${esc(t.side)}${t.market==="Futures"&&t.lev?" "+esc(t.lev)+"x":""}${t.inSession===true?' <span class="pill good">session</span>':t.inSession===false?' <span class="pill warn">outside</span>':""}</td><td>${esc(t.setup)}</td><td>${fmtP(t.entry)}</td><td>${fmtP(t.stop)}</td><td>${c.open?'<span class="pill">open</span>':fmtP(t.exit)}</td>
+    <td class="${c.open?"":c.pnl>=0?"good":"bad"}">${c.open?"-":(c.pnl>=0?"+":"")+fmt2(c.pnl)+" USDT <span class='muted'>("+php(c.pnl)+")</span>"}</td><td>${c.open||c.r==null?"-":c.r.toFixed(2)}</td>
+    <td><button class="btn ghost" data-edit="${esc(t.id)}" style="padding:3px 10px">${c.open?"Close / edit":"Edit"}</button> <button class="btn danger" data-del="${esc(t.id)}" style="padding:3px 10px">Delete</button></td></tr>`; });
+  $("jTable").innerHTML = h;
+  $("jTable").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{ const t = state.trades.find(x=>x.id===b.dataset.edit); if(!t) return;
+    editingId = t.id; JF.forEach(f=>{ $("j_"+f).value = t[f]==null?"":t[f]; }); $("jFormTitle").textContent = "Edit trade "+t.pair+" ("+t.date+")"; $("j_msg").textContent=""; window.scrollTo({top:0,behavior:"smooth"}); });
+  $("jTable").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ if(!confirm("Delete this trade from the journal?")) return; state.trades = state.trades.filter(x=>x.id!==b.dataset.del); saveState(); renderJournal(); renderStats(); refreshLock(); });
+}
+
+/* backup */
+function download(name, text, type){ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text],{type})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
+$("bk_json").onclick = ()=> download(`trading-journal-backup-${today()}.json`, JSON.stringify(state,null,2), "application/json");
+$("bk_load").onchange = e => { const f = e.target.files[0]; if(!f) return; const r = new FileReader(); r.onload = () => { try{ const s = JSON.parse(r.result); if(!Array.isArray(s.trades)) throw 0; if(!confirm(`Replace the current journal with the backup (${s.trades.length} trades)?`)) return; state = normalize(s); saveState(); loadSettingsForm(); renderJournal(); renderStats(); refreshLock(); $("j_msg").textContent = "Backup restored."; }catch(err){ $("j_msg").innerHTML = '<span class="bad">That file is not a journal backup.</span>'; } }; r.readAsText(f); e.target.value=""; };
+$("bk_csv").onclick = ()=>{
+  const head = ["date_opened","pair","market","direction","leverage","setup","entry","stop","target","position_usdt","date_closed","exit","funding_usdt","how","pnl_usdt","pnl_php","r_multiple","reason","lesson"];
+  const q = v => `"${String(v==null?"":v).replace(/"/g,'""')}"`;
+  const lines = [head.join(",")].concat(state.trades.map(t=>{ const c=tradeCalc(t); return [t.date,t.pair,t.market,t.side,t.lev,t.setup,t.entry,t.stop,t.target,t.size,t.xdate,t.exit,t.funding,t.how,c.open?"":c.pnl.toFixed(4),c.open?"":(c.pnl*state.settings.rate).toFixed(2),c.open||c.r==null?"":c.r.toFixed(3),t.reason,t.lesson].map(q).join(","); }));
+  download(`trading-journal-${today()}.csv`, lines.join("\r\n"), "text/csv");
+};
+
+/* ---------- daily stats ---------- */
+function dailyRows(){
+  const S = state.settings; const map = {};
+  state.trades.forEach(t=>{ const c = tradeCalc(t); if(c.open) return; const d = t.xdate||t.date; (map[d] = map[d] || {date:d, pnl:0, n:0, wins:0}); map[d].pnl += c.pnl; map[d].n++; if(c.pnl>0) map[d].wins++; });
+  const days = Object.values(map).sort((a,b)=>a.date.localeCompare(b.date));
+  let bal = S.bal;
+  days.forEach(d=>{ d.start = bal; d.ret = d.pnl/bal*100; bal += d.pnl; d.end = bal; d.hit = d.ret >= S.target; });
+  return days;
+}
+function renderStats(){
+  const S = state.settings; const days = dailyRows();
+  const closed = state.trades.map(tradeCalc).filter(c=>!c.open);
+  const wins = closed.filter(c=>c.pnl>0), losses = closed.filter(c=>c.pnl<=0);
+  const totalPnl = closed.reduce((s,c)=>s+c.pnl,0);
+  const grossW = wins.reduce((s,c)=>s+c.pnl,0), grossL = -losses.reduce((s,c)=>s+c.pnl,0);
+  const rs = closed.filter(c=>c.r!=null).map(c=>c.r);
+  const avgDay = days.length ? days.reduce((s,d)=>s+d.ret,0)/days.length : null;
+  let peak = S.bal, mdd = 0; days.forEach(d=>{ peak=Math.max(peak,d.end); mdd = Math.min(mdd,(d.end-peak)/peak*100); });
+  const bal = S.bal + totalPnl;
+  let cal=null;
+  if(days.length){ cal = Math.round((new Date(today()+"T00:00:00") - new Date(days[0].date+"T00:00:00"))/864e5)+1; }
+  const calRet = cal ? (Math.pow(Math.max(bal,0)/S.bal, 1/cal)-1)*100 : null;
+  const tile = (k,v,cls="",sub="") => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div>${sub?`<div class="k">${sub}</div>`:""}</div>`;
+  $("statTiles").innerHTML =
+    tile("Balance now", php(bal), totalPnl>=0?"good":"bad", fmt2(bal)+" USDT") +
+    tile("Total gain", pct(totalPnl/S.bal*100), totalPnl>=0?"good":"bad", (totalPnl>=0?"+":"")+php(totalPnl).replace("₱-","-₱")) +
+    tile("Avg return per trading day", pct(avgDay), avgDay==null?"":avgDay>=0?"good":"bad") +
+    tile("Avg per calendar day (incl. no-trade days)", pct(calRet,3), calRet==null?"":calRet>=0?"good":"bad") +
+    tile(`Days at or above ${S.target}%`, days.length?`${days.filter(d=>d.hit).length} of ${days.length}`:"-") +
+    tile("Win rate", closed.length?Math.round(wins.length/closed.length*100)+"%":"-") +
+    tile("Average R per trade", rs.length?(rs.reduce((s,x)=>s+x,0)/rs.length).toFixed(2):"-") +
+    tile("Profit factor", grossL>0?(grossW/grossL).toFixed(2):wins.length?"∞":"-") +
+    tile("Worst drop from a high", mdd?mdd.toFixed(2)+"%":"0%", mdd<-10?"bad":"") +
+    tile("Open trades", state.trades.filter(t=>tradeCalc(t).open).length);
+  let h = `<tr><th>Day</th><th>Trades</th><th>Wins</th><th>Result</th><th>Return</th><th>vs ${S.target}% target</th><th>Balance</th></tr>`;
+  if(!days.length) h += `<tr><td colspan="7" class="muted">No closed trades yet.</td></tr>`;
+  days.slice().reverse().forEach(d=>{ h += `<tr><td>${esc(d.date)}</td><td>${d.n}</td><td>${d.wins}</td><td class="${d.pnl>=0?"good":"bad"}">${(d.pnl>=0?"+":"")+fmt2(d.pnl)} USDT <span class="muted">(${php(d.pnl)})</span></td><td class="${d.ret>=0?"good":"bad"}">${pct(d.ret)}</td><td>${d.hit?'<span class="pill good">hit</span>':`<span class="muted">${(d.ret-S.target).toFixed(2)}%</span>`}${d.ret<=-S.maxloss?' <span class="pill bad">loss limit</span>':""}</td><td>${php(d.end)}</td></tr>`; });
+  $("dayTable").innerHTML = h;
+  renderSessionCompare();
+  drawEquity(days);
+}
+function drawEquity(days){
+  const cv = $("eqChart"); if(!cv.clientWidth) return;
+  const S = state.settings; const {ctx,w,h} = setupCanvas(cv);
+  const pad={l:8,r:80,t:10,b:20}; ctx.font="11px system-ui";
+  if(!days.length){ ctx.fillStyle=cssVar("--muted"); ctx.fillText("Close your first trade to see the chart.", 12, 30); return; }
+  const d0 = new Date(days[0].date+"T00:00:00"); const dn = new Date(today()+"T00:00:00");
+  const total = Math.max(1, Math.round((dn-d0)/864e5)+1);
+  const toPHP = v => v*S.rate;
+  const pts = [{x:0,y:toPHP(S.bal)}].concat(days.map(d=>({x:Math.round((new Date(d.date+"T00:00:00")-d0)/864e5)+1, y:toPHP(d.end)})));
+  pts.push({x:total, y:pts[pts.length-1].y});
+  const dream = []; for(let i=0;i<=total;i++) dream.push({x:i, y:toPHP(S.bal)*Math.pow(1+S.target/100,i)});
+  let ymin = Math.min(...pts.map(p=>p.y)), ymax = Math.max(...pts.map(p=>p.y), ...dream.map(p=>p.y));
+  const sp = (ymax-ymin)||1; ymin-=sp*.05; ymax+=sp*.05;
+  const X = x => pad.l + x/total*(w-pad.l-pad.r), Y = v => pad.t + (ymax-v)/(ymax-ymin)*(h-pad.t-pad.b);
+  ctx.strokeStyle=cssVar("--line"); ctx.fillStyle=cssVar("--muted");
+  for(let k=0;k<=4;k++){ const v=ymin+(ymax-ymin)*k/4; ctx.beginPath(); ctx.moveTo(pad.l,Y(v)); ctx.lineTo(w-pad.r,Y(v)); ctx.stroke(); ctx.fillText("₱"+Math.round(v).toLocaleString(), w-pad.r+4, Y(v)+4); }
+  ctx.setLineDash([6,4]); ctx.strokeStyle=cssVar("--warn"); ctx.lineWidth=1.5; ctx.beginPath(); dream.forEach((p,i)=> i?ctx.lineTo(X(p.x),Y(p.y)):ctx.moveTo(X(p.x),Y(p.y))); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle=cssVar("--accent"); ctx.lineWidth=2.2; ctx.beginPath(); pts.forEach((p,i)=>{ if(!i) ctx.moveTo(X(p.x),Y(p.y)); else { ctx.lineTo(X(p.x),Y(pts[i-1].y)); ctx.lineTo(X(p.x),Y(p.y)); } }); ctx.stroke(); ctx.lineWidth=1;
+  ctx.fillStyle=cssVar("--muted"); ctx.fillText(days[0].date, pad.l, h-5); ctx.fillText(today(), w-pad.r-60, h-5);
+}
+
+/* ---------- settings ---------- */
+const SF = ["balPHP","rate","risk","fee","ffee","maxlev","target","maxt","maxloss"];
+function loadSettingsForm(){ $("s_lock").checked = !!state.settings.lockOutside; $("s_remind").checked = !!state.settings.remind; SF.forEach(f=> $("s_"+f).value = +(+state.settings[f]).toFixed(4)); $("s_balNote").textContent = `That is about ${fmt2(state.settings.bal)} USDT at ${state.settings.rate} pesos per USDT.`; }
+$("s_save").onclick = ()=>{ const s=Object.assign({}, state.settings); for(const f of SF){ const v = +$("s_"+f).value; if(!isFinite(v) || v<0 || ((f==="balPHP"||f==="rate") && v<=0)){ $("s_msg").innerHTML='<span class="bad">Please enter positive numbers.</span>'; return; } s[f]=v; }
+  s.maxlev = Math.max(1, Math.round(s.maxlev)); s.bal = s.balPHP/s.rate; s.lockOutside = $("s_lock").checked; s.remind = $("s_remind").checked;
+  const notes = [];
+  if(s.risk>3) notes.push("Risking more than 2-3% per trade means a normal losing streak can cut your account deeply.");
+  if(s.maxlev>5) notes.push("Leverage above 5x puts liquidation close to normal price swings. 3x is the recommended cap while learning.");
+  $("s_msg").innerHTML = "Saved." + (notes.length?` <span class="warn">${esc(notes.join(" "))}</span>`:"");
+  state.settings = s; saveState(); loadSettingsForm(); renderStats(); renderJournal(); refreshLock(); };
+$("s_wipe").onclick = ()=>{ if(!confirm("Delete ALL journal entries? This cannot be undone. (Settings are kept.)")) return; state.trades=[]; saveState(); renderJournal(); renderStats(); refreshLock(); };
+$("futUnlock").onclick = ()=>{ if(!confirm("Unlock futures before finishing 15 spot trades or 14 days? Futures can lose money faster, including in both directions. Only continue if you understand stops, isolated margin and liquidation (see the Learn tab).")) return; state.settings.futUnlocked = true; saveState(); refreshLock(); };
+
+/* ---------- nightly session (London + New York overlap, Manila time) ---------- */
+function manilaDateKey(ms){ return new Intl.DateTimeFormat("en-CA",{timeZone:MNL, year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date(ms)); }
+function zonedToUtc(key, hh, mm, zone){
+  const [y,m,d] = key.split("-").map(Number);
+  const guess = Date.UTC(y, m-1, d, hh, mm);
+  let t = guess - zoneOffsetMin(zone, new Date(guess))*60000;
+  t = guess - zoneOffsetMin(zone, new Date(t))*60000;
+  return t;
+}
+function addDays(key, n){ const [y,m,d] = key.split("-").map(Number); const t = new Date(Date.UTC(y,m-1,d+n)); return t.toISOString().slice(0,10); }
+function weekdayOf(key){ const [y,m,d] = key.split("-").map(Number); return new Date(Date.UTC(y,m-1,d)).getUTCDay(); }
+function windowFor(key){
+  const start = zonedToUtc(key, 8, 0, "America/New_York");   // New York opens
+  const end = zonedToUtc(key, 17, 0, "Europe/London");        // London closes (next day in Manila)
+  const wd = weekdayOf(key);
+  return {key, start, end, pre: start - 15*60000, weekday: wd>=1 && wd<=5};
+}
+const PRE_MS = 15*60000;
+function currentWindow(now=Date.now()){
+  const today = manilaDateKey(now);
+  for(const k of [addDays(today,-1), today]){
+    const w = windowFor(k);
+    if(!w.weekday) continue;
+    if(now >= w.start && now < w.end) return Object.assign(w, {phase:"open"});
+    if(now >= w.pre && now < w.start) return Object.assign(w, {phase:"pre"});
+  }
+  for(let i=0;i<8;i++){ const w = windowFor(addDays(today,i)); if(w.weekday && w.start > now) return Object.assign(w, {phase:"closed"}); }
+  return null;
+}
+const dur = ms => { const m = Math.max(0, Math.round(ms/60000)); const h = Math.floor(m/60); return h ? `${h}h ${m%60}m` : `${m} min`; };
+function sessionTrades(w){ return state.trades.filter(t=>t.sessionDate===w.key); }
+function sessionLossPct(w){
+  const pnl = state.trades.filter(t=>t.closedAt && t.closedAt>=w.start && t.closedAt<w.end).map(tradeCalc).filter(c=>!c.open).reduce((s,c)=>s+c.pnl,0);
+  return pnl/state.settings.bal*100;
+}
+function sessionRec(key){ return state.sessions[key] || (state.sessions[key] = {checks:{}, mood:""}); }
+function lockReason(){
+  const S = state.settings; if(!S.lockOutside) return null;
+  const w = currentWindow();
+  if(!w || w.phase!=="open") return `Session closed. Next session starts ${w?tMNL(new Date(w.start), true):"on a weekday"}.`;
+  if(sessionTrades(w).length >= S.maxt) return `You already took ${S.maxt} trade${S.maxt===1?"":"s"} tonight (your limit).`;
+  if(sessionLossPct(w) <= -S.maxloss) return `You hit your ${S.maxloss}% loss limit tonight. Done for today.`;
+  return null;
+}
+function applyLockToButton(btn){
+  const r = lockReason(); if(!r) return;
+  btn.disabled = true; btn.title = r;
+  const n = document.createElement("div"); n.className = "note warn"; n.style.whiteSpace = "normal"; n.textContent = r + " (You can still log a trade you already made in the Journal form.)";
+  btn.insertAdjacentElement("afterend", n);
+}
+const CHECKS = [
+  ["news", () => `I checked tonight's news on <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">the calendar</a>. No big red-folder event in the next hour, or I'll wait until after it.`],
+  ["limits", w => { const lp = sessionLossPct(w), n = sessionTrades(w).length; return `I know my limits: at most ${state.settings.maxt} trades and a ${state.settings.maxloss}% loss tonight (so far: ${n} trade${n===1?"":"s"}, ${pct(lp)}).`; }],
+  ["open", () => { const n = state.trades.filter(t=>tradeCalc(t).open).length; return `I checked my open trades (${n} open) and their stops are set on Gate.io.`; }],
+  ["rules", () => `I will only take a trade when the plan, the checklist and the "When to trade" box all agree. No trade is a fine result.`]
+];
+function checklistDone(rec){ return CHECKS.every(([k])=>rec.checks[k]) && !!rec.mood; }
+function followed(key){
+  const rec = state.sessions[key]; if(!rec) return "missed";
+  const tradesIn = state.trades.filter(t=>t.sessionDate===key);
+  const w = windowFor(key);
+  const outside = state.trades.filter(t=>!t.inSession && t.savedAt && manilaDateKey(t.savedAt - 6*3600000)===key);
+  const skippedWisely = /tired|Stressed|Excited/.test(rec.mood||"") && tradesIn.length===0;
+  if(outside.length) return "broken";
+  if(tradesIn.length > state.settings.maxt) return "broken";
+  if(tradesIn.length && !(rec.doneAt && rec.doneAt <= Math.min(...tradesIn.map(t=>t.savedAt)))) return "broken";
+  if(!checklistDone(rec) && !skippedWisely) return "broken";
+  if(sessionLossPct(w) < -state.settings.maxloss - 0.5) return "broken";
+  return "ok";
+}
+function habitSessions(){
+  const keys = Object.keys(state.sessions).filter(k=>checklistDone(state.sessions[k]) || state.sessions[k].mood || Object.values(state.sessions[k].checks||{}).some(Boolean)).sort();
+  if(!keys.length) return [];
+  const now = Date.now(); const out = [];
+  for(let k = keys[0]; k <= manilaDateKey(now); k = addDays(k,1)){
+    const w = windowFor(k); if(!w.weekday || w.pre > now) continue;
+    const finished = w.end <= now;
+    const r = followed(k);
+    if(!finished && r!=="ok") continue; // tonight only counts once it's earned
+    out.push({key:k, r});
+  }
+  return out;
+}
+function renderTonight(){
+  const S = state.settings, w = currentWindow(), now = Date.now();
+  if(!w){ $("ssStatus").textContent = "No session found."; return; }
+  $("ssWindow").textContent = `${tMNL(new Date(w.start))} to ${tMNL(new Date(w.end))}, Manila time`;
+  const pill = $("ssPill");
+  if(w.phase==="open"){ pill.className="pill good"; pill.textContent="Session open"; $("ssStatus").innerHTML = `Open now. <b>${dur(w.end-now)}</b> left (hard stop at ${tMNL(new Date(w.end))}).`; }
+  else if(w.phase==="pre"){ pill.className="pill warn"; pill.textContent="Get ready"; $("ssStatus").innerHTML = `Starts in <b>${dur(w.start-now)}</b>. Go through the checklist below.`; }
+  else { pill.className="pill"; pill.textContent="Closed"; const wd = weekdayOf(manilaDateKey(now)); $("ssStatus").innerHTML = `Next session: <b>${tMNL(new Date(w.start), true)}</b> (in ${dur(w.start-now)}).` + ((wd===6||wd===0)?" It's the weekend: forex, gold and stock markets are shut. A good time to review your journal.":""); }
+  const n = sessionTrades(w).length, lp = sessionLossPct(w);
+  $("ssLimits").innerHTML = w.phase==="closed" ? "Plans and Add-to-journal buttons are locked until the session opens." + (S.lockOutside?"":" (Lock is off in Settings.)")
+    : `Tonight: ${n} of ${S.maxt} trades, result ${pct(lp)} (limit -${S.maxloss}%).` + (lockReason() && w.phase==="open" ? ` <span class="bad">${esc(lockReason())}</span>` : "");
+  const rec = w.phase==="closed" ? null : sessionRec(w.key);
+  $("ssChecks").innerHTML = CHECKS.map(([k,txt])=>`<li><label style="flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink);font-size:14px"><input type="checkbox" data-ck="${k}" ${rec&&rec.checks[k]?"checked":""} ${rec?"":"disabled"}> <span>${txt(w)}</span></label></li>`).join("");
+  $("ssMood").disabled = !rec; $("ssMood").value = rec ? rec.mood||"" : "";
+  const mood = rec ? rec.mood||"" : "";
+  $("ssMoodMsg").innerHTML = !rec ? "The checklist opens 15 minutes before the session." : /tired|Stressed|Excited/.test(mood) ? `<span class="warn">Honest answer, thank you. Tired, upset or "win it back" feelings are when most bad trades happen. Recommended: skip tonight. Skipping still keeps your streak.</span>` : mood ? `<span class="good">Good. Trade only what the plan supports.</span>` : "";
+  $("ssChecks").querySelectorAll("[data-ck]").forEach(cb=>cb.onchange=()=>{ const r = sessionRec(w.key); r.checks[cb.dataset.ck] = cb.checked; if(checklistDone(r) && !r.doneAt) r.doneAt = Date.now(); saveState(); renderTonight(); });
+  const done = rec && checklistDone(rec);
+  $("ssScan").disabled = !(w.phase==="open" && done);
+  $("ssScanMsg").textContent = w.phase!=="open" ? "Available when the session opens." : !done ? "Finish the checklist first." : "";
+  // streak
+  const hs = habitSessions(); let cur = 0; for(let i=hs.length-1;i>=0 && hs[i].r==="ok";i--) cur++;
+  let best = 0, run = 0; hs.forEach(h=>{ run = h.r==="ok" ? run+1 : 0; best = Math.max(best, run); });
+  const ok = hs.filter(h=>h.r==="ok").length;
+  const tile = (k,v,cls="") => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
+  $("ssStreak").innerHTML = tile("Current streak", `${cur} night${cur===1?"":"s"}`, cur?"good":"") + tile("Best streak", `${best}`) + tile("Nights followed", hs.length?`${ok} of ${hs.length}`:"-");
+  $("ssDots").innerHTML = hs.slice(-20).map(h=>`<span title="${h.key}: ${h.r==="ok"?"followed":h.r==="missed"?"missed":"rule broken"}" style="display:inline-flex;flex-direction:column;align-items:center;font-size:10px;color:var(--muted)"><span style="width:18px;height:18px;border-radius:50%;background:${h.r==="ok"?"var(--good)":h.r==="missed"?"var(--line)":"var(--bad)"}"></span>${h.key.slice(5)}</span>`).join("") || `<span class="note">Your nights will show here once you use the checklist.</span>`;
+}
+$("ssMood").onchange = ()=>{ const w = currentWindow(); if(!w || w.phase==="closed") return; const r = sessionRec(w.key); r.mood = $("ssMood").value; if(checklistDone(r) && !r.doneAt) r.doneAt = Date.now(); saveState(); renderTonight(); };
+$("ssCats").innerHTML = [["crypto","Crypto"]].concat(Object.entries(CATS).map(([k,c])=>[k,c.label])).map(([k,l])=>`<option value="${k}" ${k==="crypto"?"selected":""}>${esc(l)}</option>`).join("");
+$("ssScan").onclick = ()=>{ const cats = [...$("ssCats").selectedOptions].map(o=>o.value); const w = currentWindow(); if(w){ const r = sessionRec(w.key); r.scanned = Date.now(); saveState(); } showTab("scan"); runScan(cats.length?cats:["crypto"]); };
+$("ssNotify").onclick = async ()=>{
+  try{ if(!("Notification" in window)){ $("ssNotifyMsg").textContent = "This browser can't show pop-ups. The app will still beep while it's open."; return; }
+    const p = await Notification.requestPermission(); $("ssNotifyMsg").textContent = p==="granted" ? "Pop-up reminders are on. Keep this page open (it can be in the background)." : "Pop-ups were not allowed. The app will still beep while it's open."; beep(1); }
+  catch(e){ $("ssNotifyMsg").textContent = "Pop-ups are not available here. The app will still beep while it's open."; }
+};
+function beep(times=3){
+  try{ const ctx = new (window.AudioContext||window.webkitAudioContext)();
+    for(let i=0;i<times;i++){ const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ctx.destination); const t0 = ctx.currentTime + i*0.5; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.3,t0+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t0+0.35); o.start(t0); o.stop(t0+0.4); }
+  }catch(e){}
+}
+function sessionTick(){
+  const w = currentWindow(); if(!w) return;
+  if(state.settings.remind && w.phase==="pre"){
+    const r = sessionRec(w.key);
+    if(!r.reminded){ r.reminded = Date.now(); saveState(); beep(3);
+      try{ if("Notification" in window && Notification.permission==="granted") new Notification("Trading session in 15 minutes", {body:`Starts ${tMNL(new Date(w.start))}. Open the Tonight tab and go through your checklist.`}); }catch(e){}
+      document.title = "⏰ Session soon - Pip";
+    }
+  } else if(document.title.startsWith("⏰")) document.title = "Pip";
+  if(!$("tab-tonight").classList.contains("hidden")) renderTonight();
+}
+setInterval(sessionTick, 20000);
+
+function renderSessionCompare(){
+  const groups = {"In session":[], "Outside session":[], "Before tracking":[]};
+  state.trades.forEach(t=>{ const c = tradeCalc(t); if(c.open) return; (t.inSession===true ? groups["In session"] : t.inSession===false ? groups["Outside session"] : groups["Before tracking"]).push(c); });
+  let h = `<tr><th></th><th>Closed trades</th><th>Win rate</th><th>Average R</th><th>Total</th></tr>`;
+  Object.entries(groups).forEach(([k,cs])=>{ if(k==="Before tracking" && !cs.length) return;
+    const w = cs.filter(c=>c.pnl>0).length, rs = cs.filter(c=>c.r!=null).map(c=>c.r), tot = cs.reduce((s,c)=>s+c.pnl,0);
+    h += `<tr><td>${k}</td><td>${cs.length}</td><td>${cs.length?Math.round(w/cs.length*100)+"%":"-"}</td><td>${rs.length?(rs.reduce((s,x)=>s+x,0)/rs.length).toFixed(2):"-"}</td><td class="${tot>=0?"good":"bad"}">${cs.length?(tot>=0?"+":"")+fmt2(tot)+" USDT ("+php(tot)+")":"-"}</td></tr>`; });
+  $("sessCompare").innerHTML = h;
+}
+
+/* ---------- tabs ---------- */
+function showTab(name){
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===name));
+  document.querySelectorAll("main > section").forEach(s=>s.classList.toggle("hidden", s.id!=="tab-"+name));
+  if(name==="stats") renderStats();
+  if(name==="tonight") renderTonight();
+}
+document.querySelectorAll("#tabs button").forEach(b=> b.onclick = ()=>showTab(b.dataset.tab));
+
+$("sessTable").innerHTML = `<tr><th>Session</th><th>Manila time (today)</th></tr>` + sessionsText().map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join("");
+loadSettingsForm(); clearForm(); renderJournal(); renderStats(); refreshLock(); fillPairList(); renderTonight();
+</script>
+</body>
+</html>
