@@ -65,7 +65,20 @@ canvas{width:100%;display:block;background:var(--bg);border-radius:8px}
 .plan td:first-child{color:var(--muted)}
 .plan td{white-space:normal;vertical-align:top}
 .flex2 > *, .grid > *, .row > *{min-width:0}
-html, body{max-width:100%;overflow-x:hidden}
+html, body{max-width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media (max-width:640px){
+  table.stack, table.stack tbody, table.stack tr, table.stack td{display:block;width:auto}
+  table.stack tr:first-child{display:none}
+  table.stack tr{padding:8px 0;border-bottom:1px solid var(--line)}
+  table.stack td{border:0;padding:3px 0;white-space:normal;overflow-wrap:anywhere;text-align:right}
+  table.stack td::after{content:"";display:block;clear:both}
+  table.stack td::before{content:attr(data-label);float:left;margin-right:12px;color:var(--muted);font-size:12px;line-height:1.9}
+  table.stack td:first-child{font-weight:600;text-align:left;color:var(--ink)}
+  table.stack td:first-child::before, table.stack td[data-label=""]::before{content:none}
+  table.stack td[colspan]{display:block;text-align:left;font-weight:400}
+  table.stack td:empty{display:none}
+  table.stack.plan td:first-child{width:auto}
+}
 @media (max-width:640px){ .plan td:first-child{width:40%} }
 .hidden{display:none}
 #sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
@@ -221,7 +234,7 @@ details summary{cursor:pointer;font-weight:600}
   </div>
   <div class="card">
     <h2>My trades</h2>
-    <div class="tablewrap"><table id="jTable"></table></div>
+    <div class="tablewrap"><table id="jTable" class="stack"></table></div>
     <div class="row" style="margin-top:12px">
       <button class="btn ghost" id="bk_json">Save backup file</button>
       <label class="btn ghost" style="display:inline-block;cursor:pointer;flex-direction:row;color:var(--accent);font-size:15px;border:1px solid var(--line);border-radius:8px;padding:7px 14px">Restore from backup<input type="file" id="bk_load" accept=".json" class="hidden"></label>
@@ -244,17 +257,17 @@ details summary{cursor:pointer;font-weight:600}
   </div>
   <div class="card">
     <h2>In session vs outside session</h2>
-    <div class="tablewrap"><table id="sessCompare"></table></div>
+    <div class="tablewrap"><table id="sessCompare" class="stack"></table></div>
     <p class="note">Trades are tagged by when you logged them. After a few weeks this shows, with your own numbers, whether the evening window really works better for you.</p>
   </div>
   <div class="card">
     <h2>Weekend vs weekday (experiment)</h2>
-    <div class="tablewrap"><table id="wkCompare"></table></div>
+    <div class="tablewrap"><table id="wkCompare" class="stack"></table></div>
     <p class="note" id="wkVerdict"></p>
   </div>
   <div class="card">
     <h2>Day by day</h2>
-    <div class="tablewrap"><table id="dayTable"></table></div>
+    <div class="tablewrap"><table id="dayTable" class="stack"></table></div>
   </div>
 </section>
 
@@ -361,7 +374,7 @@ details summary{cursor:pointer;font-weight:600}
   </div>
   <div class="card">
     <h2>Market hours in Manila time</h2>
-    <div class="tablewrap"><table id="sessTable" class="plan"></table></div>
+    <div class="tablewrap"><table id="sessTable" class="plan stack"></table></div>
     <p class="note">Crypto trades 24/7 but follows the same rhythm: it is usually busiest when London and New York are both open. Each analysis also shows the busiest hours for that specific coin or contract.</p>
   </div>
   <div class="card">
@@ -1550,6 +1563,14 @@ $("sy_off").onclick = ()=>{ syncCfg = {url:"", key:"", lastSync:0, lastError:""}
 window.addEventListener("focus", ()=>{ if(syncOn() && Date.now()-syncCfg.lastSync > 30000) syncNow(); });
 document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && syncOn() && Date.now()-syncCfg.lastSync > 30000) syncNow(); });
 setInterval(()=>{ if(syncOn() && !document.hidden) syncNow(); }, 120000);
+
+/* ---------- phone tables: each row becomes a small card, labelled from the header ---------- */
+function labelStack(tbl){
+  const head = tbl.querySelector("tr"); if(!head || !head.querySelector("th")) return;
+  const labels = [...head.children].map(th=>th.textContent.trim());
+  tbl.querySelectorAll("tr").forEach((tr,i)=>{ if(!i) return; [...tr.children].forEach((td,j)=>{ if(!td.hasAttribute("colspan")) td.setAttribute("data-label", labels[j]||""); }); });
+}
+document.querySelectorAll("table.stack").forEach(tbl=>{ labelStack(tbl); new MutationObserver(()=>labelStack(tbl)).observe(tbl, {childList:true, subtree:true}); });
 
 /* ---------- tabs ---------- */
 function showTab(name){
