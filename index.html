@@ -67,6 +67,7 @@ details summary{cursor:pointer;font-weight:600}
 <body>
 <header>
   <h1>Pip <span class="muted" style="font-weight:400;font-size:13px">your Gate.io trading coach · recommendations only</span></h1>
+  <span id="syncBadge" class="note"></span>
   <nav id="tabs">
     <button data-tab="tonight" class="on">Tonight</button>
     <button data-tab="analyze">Analyze</button>
@@ -235,6 +236,36 @@ details summary{cursor:pointer;font-weight:600}
     <p class="note">Suggested for learning: risk 1% per trade, at most 2 trades a day, stop for the day after a 2% loss, leverage no higher than 3x. The fee defaults (0.2% spot, 0.05% futures) and the peso rate are my guesses. Check your real fee rate on Gate.io under Fees, and today's USDT price in pesos, and change them here.</p>
   </div>
   <div class="card">
+    <h2>One journal on all devices (Google Sheets)</h2>
+    <p class="note">Connect Pip to a Google Sheet in your own Google account. Every device that uses the same web app address and key shares one journal, your settings and your habit streak. Pip keeps working offline and catches up later.</p>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+      <label>Web app address (from Apps Script)<input id="sy_url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
+      <label>Your private key<input id="sy_key" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false"></label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn ghost" id="sy_newkey">Make a new key</button>
+      <button class="btn ghost" id="sy_copy">Copy script</button>
+      <button class="btn" id="sy_connect">Connect and sync now</button>
+      <button class="btn danger" id="sy_off">Stop syncing on this device</button>
+    </div>
+    <div id="sy_confirmKey" class="hidden banner" style="margin-top:10px">Make a different key? Devices and the script that use the old key will stop syncing until you update them. <button class="btn danger" id="sy_confirmYes" style="padding:3px 10px">Yes, new key</button> <button class="btn ghost" id="sy_confirmNo" style="padding:3px 10px">Keep it</button></div>
+    <p id="sy_msg" class="note"></p>
+    <p id="sy_status" class="note"></p>
+    <textarea id="sy_codeBox" class="hidden" rows="6" readonly></textarea>
+    <details style="margin-top:8px"><summary>How to set it up (about 5 minutes, once)</summary>
+      <ol>
+        <li>On your laptop, press <b>Make a new key</b>, then <b>Copy script</b>.</li>
+        <li>Open <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> and name the sheet "Pip Journal".</li>
+        <li>In the sheet, open <b>Extensions &gt; Apps Script</b>. Delete what is there, paste, and press Save.</li>
+        <li>Press <b>Deploy &gt; New deployment</b>. Click the gear next to "Select type" and choose <b>Web app</b>. Set "Execute as" to <b>Me</b> and "Who has access" to <b>Anyone</b>, then press <b>Deploy</b>.</li>
+        <li>Google asks you to authorize. Choose your account. If you see "Google hasn't verified this app", click <b>Advanced</b>, then <b>Go to ... (unsafe)</b>, then <b>Allow</b>. This is your own script, so this warning is expected.</li>
+        <li>Copy the <b>Web app URL</b> (it ends in /exec), paste it above, and press <b>Connect and sync now</b>.</li>
+        <li>On your phone, open Pip, go to Settings, paste the same address and key, and press Connect. Send them to yourself in a private chat or note; never post the key anywhere public.</li>
+      </ol>
+      <p class="note">"Anyone" only means the address can be reached; without your key the script refuses every request. Your trades also appear in a readable "Trades" tab in the sheet. Edit trades in Pip, not in the sheet.</p>
+    </details>
+  </div>
+  <div class="card">
     <h2>Nightly session</h2>
     <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px"><input type="checkbox" id="s_lock"> Block new trade plans outside the session (recommended)</label>
     <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;margin-top:6px"><input type="checkbox" id="s_remind"> Remind me 15 minutes before the session (only while this page is open)</label>
@@ -326,7 +357,8 @@ function normalize(s){
 }
 function loadState(){ try{ const raw = localStorage.getItem(LS_KEY); if(raw) return normalize(JSON.parse(raw)); }catch(e){} return defaultState(); }
 let state = loadState();
-function saveState(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); return true; }catch(e){ const el=$("j_msg"); if(el) el.textContent="Could not save in this browser. Use 'Save backup file' to keep your data."; return false; } }
+function saveState(){ const r = saveStateLocal(); scheduleSync(); return r; }
+function saveStateLocal(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); return true; }catch(e){ const el=$("j_msg"); if(el) el.textContent="Could not save in this browser. Use 'Save backup file' to keep your data."; return false; } }
 
 /* ---------- helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -1179,6 +1211,133 @@ function renderSessionCompare(){
   $("sessCompare").innerHTML = h;
 }
 
+/* ---------- Google Sheets sync (one journal for phone and laptop) ---------- */
+// Connection details and sync bookkeeping stay on this device only; they are never put in backups.
+const SYNC_KEY = "pip.sync.v1", META_KEY = "pip.syncmeta.v1";
+function lsGet(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+let syncCfg = lsGet(SYNC_KEY, {url:"", key:"", lastSync:0, lastError:""});
+let syncMeta = lsGet(META_KEY, {});
+let syncBusy = false, syncAgain = false, syncTimer = null;
+function syncOn(){ return !!(syncCfg.url && syncCfg.key); }
+
+function localRecords(){
+  const m = {};
+  state.trades.forEach(t=>{ const c = tradeCalc(t); m["trade|"+t.id] = {kind:"trade", id:t.id, data:Object.assign({}, t, c.open?{pnlUSDT:null,pnlPHP:null,r:null}:{pnlUSDT:+c.pnl.toFixed(4), pnlPHP:+(c.pnl*state.settings.rate).toFixed(2), r:c.r==null?null:+c.r.toFixed(3)})}; });
+  m["settings|main"] = {kind:"settings", id:"main", data:state.settings};
+  Object.entries(state.sessions||{}).forEach(([k,v])=>{ m["session|"+k] = {kind:"session", id:k, data:v}; });
+  return m;
+}
+const stripCalc = t => { const x = Object.assign({}, t); delete x.pnlUSDT; delete x.pnlPHP; delete x.r; return x; };
+function hashOf(rec){ return JSON.stringify(rec.kind==="trade" ? stripCalc(rec.data) : rec.data); }
+function applyRecord(r){
+  if(r.kind==="trade"){
+    const i = state.trades.findIndex(t=>t.id===r.id);
+    if(r.deleted){ if(i>=0) state.trades.splice(i,1); }
+    else if(r.data){ const t = stripCalc(r.data); t.id = r.id; if(i>=0) state.trades[i] = t; else state.trades.push(t); }
+  } else if(r.kind==="settings" && r.data && !r.deleted){
+    state.settings = Object.assign(defaultSettings(), r.data); state.settings.bal = state.settings.balPHP/state.settings.rate;
+  } else if(r.kind==="session" && r.data && !r.deleted){
+    state.sessions[r.id] = r.data;
+  }
+}
+async function syncCall(changes){
+  const res = await fetch(syncCfg.url, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({key:syncCfg.key, changes})});
+  if(!res.ok) throw new Error("The Google Sheet answered with error "+res.status+".");
+  let j; try{ j = await res.json(); }catch(e){ throw new Error("The web app address does not look right. Use the address that ends in /exec."); }
+  if(!j.ok) throw new Error(j.error==="bad_key" ? "The key does not match the one in your Google script." : "The Google Sheet refused the request ("+(j.error||"unknown")+").");
+  return j.records || [];
+}
+function mergeServer(records){
+  let changed = false;
+  records.forEach(r=>{
+    const k = r.kind+"|"+r.id, m = syncMeta[k];
+    if(!m || r.updatedAt > m.u){
+      applyRecord(r); changed = true;
+      syncMeta[k] = r.deleted ? {u:r.updatedAt, deleted:true} : {u:r.updatedAt, h:null};
+    }
+  });
+  // remember what the merged data looks like, so it is not sent back as a new change
+  const loc = localRecords();
+  records.forEach(r=>{ const k = r.kind+"|"+r.id; if(syncMeta[k] && syncMeta[k].h===null && loc[k]) syncMeta[k].h = hashOf(loc[k]); });
+  return changed;
+}
+function collectChanges(){
+  const now = Date.now(), loc = localRecords(), changes = [];
+  Object.entries(loc).forEach(([k,rec])=>{
+    const h = hashOf(rec), m = syncMeta[k];
+    if(!m || m.deleted || m.h !== h){ syncMeta[k] = {u: Math.max(now, m?m.u+1:0), h}; changes.push({kind:rec.kind, id:rec.id, updatedAt:syncMeta[k].u, deleted:false, data:rec.data}); }
+  });
+  Object.entries(syncMeta).forEach(([k,m])=>{
+    if(loc[k] || m.deleted) return;
+    const [kind, ...rest] = k.split("|"); if(kind!=="trade") return;
+    syncMeta[k] = {u: Math.max(now, m.u+1), deleted:true};
+    changes.push({kind, id:rest.join("|"), updatedAt:syncMeta[k].u, deleted:true, data:null});
+  });
+  return changes;
+}
+async function syncNow(){
+  if(!syncOn()) return;
+  if(syncBusy){ syncAgain = true; return; }
+  syncBusy = true; showSyncStatus("Syncing...");
+  try{
+    let changed = false;
+    if(!syncCfg.lastSync){
+      // first sync on this device: take what the Sheet already has, then add this device's own entries
+      changed = mergeServer(await syncCall([])) || changed;
+    }
+    const changes = collectChanges();
+    const recs = await syncCall(changes);
+    changed = mergeServer(recs) || changed;
+    syncCfg.lastSync = Date.now(); syncCfg.lastError = "";
+    lsSet(SYNC_KEY, syncCfg); lsSet(META_KEY, syncMeta);
+    if(changed){ saveStateLocal(); loadSettingsForm(); renderJournal(); renderStats(); refreshLock(); renderTonight(); }
+  }catch(e){
+    syncCfg.lastError = (e && e.message && !/Failed to fetch|NetworkError|Load failed/i.test(e.message)) ? e.message : "Offline or the Sheet could not be reached. Your entries are saved on this device and will sync later.";
+    lsSet(SYNC_KEY, syncCfg); lsSet(META_KEY, syncMeta);
+  }finally{
+    syncBusy = false; showSyncStatus();
+    if(syncAgain){ syncAgain = false; setTimeout(syncNow, 500); }
+  }
+}
+function scheduleSync(){ if(!syncOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500); }
+function showSyncStatus(msg){
+  const el = $("syncBadge"), st = $("sy_status");
+  let text, cls;
+  if(!syncOn()){ text = ""; cls = ""; }
+  else if(msg){ text = "☁ " + msg; cls = "muted"; }
+  else if(syncCfg.lastError){ text = "☁ Not synced"; cls = "warn"; }
+  else { text = "☁ Synced " + (syncCfg.lastSync ? tMNL(new Date(syncCfg.lastSync)) : ""); cls = "good"; }
+  el.textContent = text; el.className = "note " + cls; el.title = syncCfg.lastError || "";
+  if(st) st.innerHTML = !syncOn() ? "Not connected. Your journal is only on this device." : syncCfg.lastError ? `<span class="warn">${esc(syncCfg.lastError)}</span>` : msg ? esc(msg) : `<span class="good">Connected. Last synced ${syncCfg.lastSync?esc(tMNL(new Date(syncCfg.lastSync), true)):"never"}.</span>`;
+}
+function newKey(){ const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const b = new Uint32Array(16); crypto.getRandomValues(b); let s = ""; b.forEach((x,i)=>{ s += a[x % a.length]; if(i%4===3 && i<15) s += "-"; }); return s; }
+function loadSyncForm(){ $("sy_url").value = syncCfg.url||""; $("sy_key").value = syncCfg.key||""; showSyncStatus(); }
+$("sy_newkey").onclick = ()=>{ if($("sy_key").value && !$("sy_confirmKey").dataset.ok){ $("sy_confirmKey").classList.remove("hidden"); return; } $("sy_key").value = newKey(); $("sy_confirmKey").classList.add("hidden"); $("sy_msg").textContent = "New key made. Now press Copy script and paste it into your Google Sheet's Apps Script."; };
+$("sy_confirmYes").onclick = ()=>{ $("sy_confirmKey").dataset.ok = "1"; $("sy_newkey").click(); delete $("sy_confirmKey").dataset.ok; };
+$("sy_confirmNo").onclick = ()=>{ $("sy_confirmKey").classList.add("hidden"); };
+$("sy_copy").onclick = async ()=>{
+  const key = $("sy_key").value.trim();
+  if(!key){ $("sy_msg").innerHTML = '<span class="bad">Press "Make a new key" first.</span>'; return; }
+  const code = $("gsCode").textContent.replace("PASTE-YOUR-PIP-KEY-HERE", key);
+  try{ await navigator.clipboard.writeText(code); $("sy_msg").textContent = "Script copied, with your key inside. Paste it into Apps Script."; }
+  catch(e){ $("sy_codeBox").value = code; $("sy_codeBox").classList.remove("hidden"); $("sy_codeBox").select(); $("sy_msg").textContent = "Copy the selected text below (Ctrl+C)."; }
+};
+$("sy_connect").onclick = async ()=>{
+  const url = $("sy_url").value.trim(), key = $("sy_key").value.trim();
+  if(!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)){ $("sy_msg").innerHTML = '<span class="bad">Paste the Web app address from Apps Script. It starts with https://script.google.com/ and ends with /exec.</span>'; return; }
+  if(!key){ $("sy_msg").innerHTML = '<span class="bad">Enter your key (the same one on every device).</span>'; return; }
+  const fresh = url !== syncCfg.url || key !== syncCfg.key;
+  syncCfg = Object.assign(syncCfg, {url, key}); if(fresh){ syncCfg.lastSync = 0; syncMeta = {}; }
+  lsSet(SYNC_KEY, syncCfg); lsSet(META_KEY, syncMeta);
+  $("sy_msg").textContent = ""; await syncNow();
+  $("sy_msg").innerHTML = syncCfg.lastError ? "" : `<span class="good">Connected. ${state.trades.length} trade${state.trades.length===1?"":"s"} now in your shared journal.</span>`;
+};
+$("sy_off").onclick = ()=>{ syncCfg = {url:"", key:"", lastSync:0, lastError:""}; syncMeta = {}; lsSet(SYNC_KEY, syncCfg); lsSet(META_KEY, syncMeta); loadSyncForm(); $("sy_msg").textContent = "Sync turned off on this device. Your journal stays here and in the Sheet."; };
+window.addEventListener("focus", ()=>{ if(syncOn() && Date.now()-syncCfg.lastSync > 30000) syncNow(); });
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && syncOn() && Date.now()-syncCfg.lastSync > 30000) syncNow(); });
+setInterval(()=>{ if(syncOn() && !document.hidden) syncNow(); }, 120000);
+
 /* ---------- tabs ---------- */
 function showTab(name){
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===name));
@@ -1189,7 +1348,94 @@ function showTab(name){
 document.querySelectorAll("#tabs button").forEach(b=> b.onclick = ()=>showTab(b.dataset.tab));
 
 $("sessTable").innerHTML = `<tr><th>Session</th><th>Manila time (today)</th></tr>` + sessionsText().map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join("");
-loadSettingsForm(); clearForm(); renderJournal(); renderStats(); refreshLock(); fillPairList(); renderTonight();
+loadSettingsForm(); clearForm(); renderJournal(); renderStats(); refreshLock(); fillPairList(); renderTonight(); loadSyncForm(); if(syncOn()) syncNow();
+</script>
+<script type="text/plain" id="gsCode">/**
+ * Pip journal sync (Google Apps Script).
+ * Paste this into Extensions > Apps Script of your "Pip Journal" Google Sheet.
+ * Pip fills in your private key below when you use its "Copy script" button.
+ * Anyone without this key is refused.
+ */
+const PIP_KEY = 'PASTE-YOUR-PIP-KEY-HERE';
+
+function doGet() {
+  return out_({ ok: true, app: 'pip-sync', version: 1 });
+}
+
+function doPost(e) {
+  var req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'bad_request' }); }
+  if (!req || req.key !== PIP_KEY || PIP_KEY.indexOf('PASTE-') === 0) return out_({ ok: false, error: 'bad_key' });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_('Records', ['kind', 'id', 'updatedAt', 'deleted', 'json']);
+    var data = sh.getDataRange().getValues();
+    var idx = {};
+    for (var i = 1; i < data.length; i++) idx[data[i][0] + '|' + data[i][1]] = i;
+    var changed = false, tradesChanged = false;
+    (req.changes || []).forEach(function (c) {
+      if (!c || !c.kind || !c.id) return;
+      var k = c.kind + '|' + c.id;
+      var row = [String(c.kind), String(c.id), Number(c.updatedAt) || 0, !!c.deleted, c.deleted ? '' : JSON.stringify(c.data == null ? null : c.data)];
+      if (k in idx) {
+        if (Number(data[idx[k]][2]) < row[2]) { data[idx[k]] = row; changed = true; if (c.kind === 'trade') tradesChanged = true; }
+      } else {
+        idx[k] = data.length; data.push(row); changed = true; if (c.kind === 'trade') tradesChanged = true;
+      }
+    });
+    if (changed) {
+      sh.getRange(1, 1, data.length, 5).setNumberFormat('@');
+      sh.getRange(1, 3, data.length, 2).setNumberFormat('General');
+      sh.getRange(1, 1, data.length, 5).setValues(data);
+    }
+    var records = data.slice(1).map(function (r) {
+      var parsed = null;
+      if (r[4] !== '' && r[4] != null) { try { parsed = JSON.parse(r[4]); } catch (err) { parsed = null; } }
+      return { kind: String(r[0]), id: String(r[1]), updatedAt: Number(r[2]) || 0, deleted: r[3] === true || r[3] === 'TRUE', data: parsed };
+    });
+    if (tradesChanged) writeTradesView_(records);
+    return out_({ ok: true, records: records, serverTime: Date.now() });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// A readable "Trades" tab, rebuilt from the records. Edit trades in Pip, not here.
+function writeTradesView_(records) {
+  var head = ['Opened', 'Pair', 'Market', 'Direction', 'Leverage', 'Setup', 'Entry', 'Stop', 'Target', 'Position (USDT)',
+              'Closed', 'Exit', 'Funding (USDT)', 'How it ended', 'Result (USDT)', 'Result (PHP)', 'R', 'Session', 'Why I took it', 'What I learned', 'Trade id'];
+  var rows = records.filter(function (r) { return r.kind === 'trade' && !r.deleted && r.data; }).map(function (r) {
+    var t = r.data;
+    return [t.date || '', t.pair || '', t.market || '', t.side || '', t.lev == null ? '' : t.lev, t.setup || '', num_(t.entry), num_(t.stop), num_(t.target), num_(t.size),
+            t.xdate || '', num_(t.exit), num_(t.funding), t.how || '', num_(t.pnlUSDT), num_(t.pnlPHP), num_(t.r),
+            t.inSession === true ? 'in session' : t.inSession === false ? 'outside' : '', t.reason || '', t.lesson || '', r.id];
+  });
+  rows.sort(function (a, b) { return String(b[0]).localeCompare(String(a[0])); });
+  var sh = sheet_('Trades', head);
+  sh.getRange(2, 1, Math.max(sh.getMaxRows() - 1, 1), head.length).clearContent();
+  if (rows.length) {
+    sh.getRange(2, 1, rows.length, head.length).setNumberFormat('@');
+    sh.getRange(2, 7, rows.length, 4).setNumberFormat('General');
+    sh.getRange(2, 12, rows.length, 2).setNumberFormat('General');
+    sh.getRange(2, 15, rows.length, 3).setNumberFormat('General');
+    sh.getRange(2, 1, rows.length, head.length).setValues(rows);
+  }
+}
+
+function num_(x) { return x == null || x === '' || isNaN(x) ? '' : Number(x); }
+
+function sheet_(name, head) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); }
+  if (sh.getLastRow() === 0) { sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+
+function out_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
 </script>
 </body>
 </html>
