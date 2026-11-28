@@ -45,6 +45,12 @@ button.btn:disabled{opacity:.5;cursor:default}
 .good{color:var(--good)} .bad{color:var(--bad)} .warn{color:var(--warn)} .muted{color:var(--muted)}
 .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
 .pill.good{border-color:var(--good)} .pill.bad{border-color:var(--bad)} .pill.warn{border-color:var(--warn)}
+.coach{list-style:none;padding:0;margin:8px 0 0}
+.coach li{color:var(--ink);border-left:4px solid var(--line);background:var(--soft);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.coach li.bad{border-left-color:var(--bad)} .coach li.warn{border-left-color:var(--warn)} .coach li.info{border-left-color:var(--accent)}
+.coach li b{display:block;margin-bottom:2px}
+.coach li .btn{margin-top:6px;padding:3px 10px;font-size:13px}
+#coachBadge{display:inline-block;min-width:16px;padding:0 5px;margin-left:4px;border-radius:999px;background:var(--bad);color:#fff;font-size:11px;line-height:16px;text-align:center}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 th{color:var(--muted);font-weight:500;font-size:12px}
@@ -95,7 +101,7 @@ details summary{cursor:pointer;font-weight:600}
   <h1>Pip <span class="muted" style="font-weight:400;font-size:13px">your Gate.io trading coach · recommendations only</span></h1>
   <span id="syncBadge" class="note"></span>
   <nav id="tabs">
-    <button data-tab="tonight" class="on">Tonight</button>
+    <button data-tab="tonight" class="on">Tonight<span id="coachBadge" class="hidden"></span></button>
     <button data-tab="analyze">Analyze</button>
     <button data-tab="scan">Scan</button>
     <button data-tab="journal">Journal</button>
@@ -120,6 +126,10 @@ details summary{cursor:pointer;font-weight:600}
     <p id="ssStatus" style="font-size:18px;margin:10px 0 4px"></p>
     <p class="note" id="ssLimits"></p>
     <div class="row"><button class="btn ghost" id="ssNotify">Turn on pop-up reminders</button><span class="note" id="ssNotifyMsg"></span></div>
+  </div>
+  <div class="card" id="coachCard">
+    <h2 style="margin:0">Pip's coach notes</h2>
+    <div id="coachBox"></div>
   </div>
   <div class="card">
     <h2>Pre-session checklist (from 15 minutes before the start)</h2>
@@ -238,6 +248,11 @@ details summary{cursor:pointer;font-weight:600}
     <p class="note">Trades are tagged by when you logged them. After a few weeks this shows, with your own numbers, whether the evening window really works better for you.</p>
   </div>
   <div class="card">
+    <h2>Weekend vs weekday (experiment)</h2>
+    <div class="tablewrap"><table id="wkCompare"></table></div>
+    <p class="note" id="wkVerdict"></p>
+  </div>
+  <div class="card">
     <h2>Day by day</h2>
     <div class="tablewrap"><table id="dayTable"></table></div>
   </div>
@@ -296,7 +311,8 @@ details summary{cursor:pointer;font-weight:600}
     <h2>Nightly session</h2>
     <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px"><input type="checkbox" id="s_lock"> Block new trade plans outside the session (recommended)</label>
     <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;margin-top:6px"><input type="checkbox" id="s_remind"> Remind me 15 minutes before the session (only while this page is open)</label>
-    <p class="note">The session follows the London + New York overlap: 9 PM to 1 AM Manila time from November to March, and 8 PM to 12 AM from March to early November (US summer time). Weekdays only, because forex, gold and stock markets are closed on weekends.</p>
+    <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;margin-top:6px"><input type="checkbox" id="s_weekend"> Weekend crypto session (experiment): Saturday and Sunday, 9 PM to 1 AM, crypto on spot only, at most 1 trade a night</label>
+    <p class="note">The weekday session follows the London + New York overlap: 9 PM to 1 AM Manila time from November to March, and 8 PM to 12 AM from March to early November (US summer time). Forex, gold and stock markets are closed on weekends, so the weekend session is crypto only, on spot, with 1 trade a night and the same loss limit. Weekend crypto is often quieter and can make sudden moves, so Daily stats compares weekend and weekday results. Try to keep at least one full night a week with no trading.</p>
   </div>
   <div class="card">
     <h2>Futures</h2>
@@ -370,7 +386,7 @@ const API = "https://api.gateio.ws/api/v4";
 const LS_KEY = "trading-assistant.v1";
 
 /* ---------- storage ---------- */
-function defaultSettings(){ return {balPHP:10000, rate:58, bal:10000/58, risk:1, fee:0.2, ffee:0.05, maxlev:3, target:1.5, maxt:2, maxloss:2, futUnlocked:false, lockOutside:true, remind:true}; }
+function defaultSettings(){ return {balPHP:10000, rate:58, bal:10000/58, risk:1, fee:0.2, ffee:0.05, maxlev:3, target:1.5, maxt:2, maxloss:2, futUnlocked:false, lockOutside:true, remind:true, weekend:true}; }
 function defaultState(){ return {settings:defaultSettings(), trades:[], sessions:{}}; }
 function normalize(s){
   const st = Object.assign(defaultState(), s||{});
@@ -716,7 +732,7 @@ function renderAnalysis(a){
 
   $("result").innerHTML = html;
   drawChart($("chart"), a);
-  if(a.plan){ $("logPlan").onclick = () => prefillJournal(a); applyLockToButton($("logPlan")); }
+  if(a.plan){ $("logPlan").onclick = () => prefillJournal(a); applyLockToButton($("logPlan"), a); }
 }
 
 /* ---------- timing (all shown in Manila time) ---------- */
@@ -942,7 +958,7 @@ async function runScan(catsArg){
       if(a){ if(a.plan) found++;
         const np = a.plan ? "" : " empty";
         tr.innerHTML = `<td class="c-pair"><b>${esc(a.pair)}</b>${a.session && !a.session.open?' <span class="pill warn" title="The real market is closed">closed</span>':""}</td><td class="c-num" data-l="Price">${fmtP(a.price)}</td><td class="c-num ${a.trend==="up"?"good":a.trend==="down"?"bad":"warn"}" data-l="Big trend">${a.trend}</td><td class="c-verdict">${verdictHTML(a)}</td><td class="c-lvl${np}" data-l="Entry">${a.plan?fmtP(a.plan.entry):"-"}</td><td class="c-lvl${np}" data-l="Stop">${a.plan?fmtP(a.plan.stop):"-"}</td><td class="c-lvl${np}" data-l="Target 1">${a.plan?fmtP(a.plan.t1):"-"}</td><td class="c-lvl${np}" data-l="Target 2">${a.plan?fmtP(a.plan.t2):"-"}</td><td class="c-act${np}">${a.plan?'<button class="btn addj" style="padding:3px 10px">Add to journal</button>':""}</td>`;
-        if(a.plan){ const bt = tr.querySelector(".addj"); bt.onclick = ev => { ev.stopPropagation(); prefillJournal(a); }; applyLockToButton(bt); }
+        if(a.plan){ const bt = tr.querySelector(".addj"); bt.onclick = ev => { ev.stopPropagation(); prefillJournal(a); }; applyLockToButton(bt, a); }
         tr.onclick = ()=> showScanSheet(a);
         if(a.plan) tbl.insertBefore(tr, tbl.rows[1]||null); else tbl.appendChild(tr);
       } else { tr.innerHTML = `<td>${esc(pairs[i])}</td><td colspan="8" class="muted c-skip">skipped: ${esc(err)}</td>`; tbl.appendChild(tr); }
@@ -973,7 +989,7 @@ function showScanSheet(a){
     <div class="row" style="margin-top:12px">${p?'<button class="btn" id="shAdd">Add to journal</button>':""}<button class="btn ghost" id="shFull">Full explanation and chart</button></div>`;
   $("sheet").innerHTML = h; $("sheetBg").classList.remove("hidden");
   $("shClose").onclick = closeSheet; $("shFull").onclick = ()=>openFullAnalysis(a);
-  if(p){ const bt = $("shAdd"); bt.onclick = ()=>{ closeSheet(); prefillJournal(a); window.scrollTo({top:0}); }; applyLockToButton(bt); }
+  if(p){ const bt = $("shAdd"); bt.onclick = ()=>{ closeSheet(); prefillJournal(a); window.scrollTo({top:0}); }; applyLockToButton(bt, a); }
 }
 $("sheetBg").addEventListener("click", e=>{ if(e.target.id==="sheetBg") closeSheet(); });
 document.addEventListener("keydown", e=>{ if(e.key==="Escape" && !$("sheetBg").classList.contains("hidden")) closeSheet(); });
@@ -1016,12 +1032,14 @@ $("j_save").onclick = () => {
   if(t.exit!=null && !t.xdate) t.xdate = today();
   const nowMs = Date.now();
   if(editingId){ const i = state.trades.findIndex(x=>x.id===editingId); if(i>=0){ const old = state.trades[i];
-      state.trades[i] = Object.assign({id:editingId, savedAt:old.savedAt, inSession:old.inSession, sessionDate:old.sessionDate, closedAt:old.closedAt}, t);
+      state.trades[i] = Object.assign({id:editingId, savedAt:old.savedAt, inSession:old.inSession, sessionDate:old.sessionDate, weekend:old.weekend, closedAt:old.closedAt, stop0: old.stop0!=null ? old.stop0 : old.stop, stopWidened:old.stopWidened}, t);
+      const nt = state.trades[i]; if(nt.stop0!=null && t.stop!=null && (t.side==="Short" ? t.stop > nt.stop0 : t.stop < nt.stop0)) nt.stopWidened = true;
       if(t.exit!=null && !old.closedAt) state.trades[i].closedAt = nowMs; if(t.exit==null) delete state.trades[i].closedAt; } }
-  else { const w = currentWindow(); t.id = nowMs.toString(36)+Math.random().toString(36).slice(2,6); t.savedAt = nowMs; t.inSession = !!(w && w.phase==="open"); t.sessionDate = w && w.phase==="open" ? w.key : null; if(t.exit!=null) t.closedAt = nowMs; state.trades.push(t); }
+  else { const w = currentWindow(); t.id = nowMs.toString(36)+Math.random().toString(36).slice(2,6); t.savedAt = nowMs; t.inSession = !!(w && w.phase==="open"); t.sessionDate = w && w.phase==="open" ? w.key : null; if(w && w.phase==="open") t.weekend = !!w.weekend; t.stop0 = t.stop; if(t.exit!=null) t.closedAt = nowMs; state.trades.push(t); }
   saveState(); renderJournal(); renderStats(); refreshLock(); renderTonight();
   const warn = [dayWarnings(t.date), $("j_msg").dataset.levwarn].filter(Boolean).join(" ");
-  clearForm(); $("j_msg").innerHTML = "Saved." + (warn?` <span class="warn">${esc(warn)}</span>`:"");
+  const fresh = coachFlags().filter(f=>f.level!=="info" && !coachDismissed(f));
+  clearForm(); $("j_msg").innerHTML = "Saved." + (warn?` <span class="warn">${esc(warn)}</span>`:"") + (fresh.length?`<br><span class="warn">Pip's coach noticed: ${esc(fresh.map(f=>f.title).join("; "))}. See the Tonight tab.</span>`:"");
 };
 $("j_clear").onclick = clearForm;
 function dayWarnings(date){
@@ -1036,7 +1054,7 @@ function renderJournal(){
   let h = `<tr><th>Opened</th><th>Pair</th><th>Type</th><th>Setup</th><th>Entry</th><th>Stop</th><th>Exit</th><th>Result</th><th>R</th><th></th></tr>`;
   if(!rows.length) h += `<tr><td colspan="10" class="muted">No trades yet. Use "Log this plan in my journal" from an analysis, or fill in the form above.</td></tr>`;
   rows.forEach(t=>{ const c = tradeCalc(t);
-    h += `<tr><td>${esc(t.date)}</td><td>${esc(t.pair)}</td><td>${esc(t.market)} ${esc(t.side)}${t.market==="Futures"&&t.lev?" "+esc(t.lev)+"x":""}${t.inSession===true?' <span class="pill good">session</span>':t.inSession===false?' <span class="pill warn">outside</span>':""}</td><td>${esc(t.setup)}</td><td>${fmtP(t.entry)}</td><td>${fmtP(t.stop)}</td><td>${c.open?'<span class="pill">open</span>':fmtP(t.exit)}</td>
+    h += `<tr><td>${esc(t.date)}</td><td>${esc(t.pair)}</td><td>${esc(t.market)} ${esc(t.side)}${t.market==="Futures"&&t.lev?" "+esc(t.lev)+"x":""}${t.inSession===true?' <span class="pill good">session</span>':t.inSession===false?' <span class="pill warn">outside</span>':""}${isWeekendTrade(t)?' <span class="pill">weekend</span>':""}</td><td>${esc(t.setup)}</td><td>${fmtP(t.entry)}</td><td>${fmtP(t.stop)}</td><td>${c.open?'<span class="pill">open</span>':fmtP(t.exit)}</td>
     <td class="${c.open?"":c.pnl>=0?"good":"bad"}">${c.open?"-":(c.pnl>=0?"+":"")+fmt2(c.pnl)+" USDT <span class='muted'>("+php(c.pnl)+")</span>"}</td><td>${c.open||c.r==null?"-":c.r.toFixed(2)}</td>
     <td><button class="btn ghost" data-edit="${esc(t.id)}" style="padding:3px 10px">${c.open?"Close / edit":"Edit"}</button> <button class="btn danger" data-del="${esc(t.id)}" style="padding:3px 10px">Delete</button></td></tr>`; });
   $("jTable").innerHTML = h;
@@ -1095,6 +1113,7 @@ function renderStats(){
   days.slice().reverse().forEach(d=>{ h += `<tr><td>${esc(d.date)}</td><td>${d.n}</td><td>${d.wins}</td><td class="${d.pnl>=0?"good":"bad"}">${(d.pnl>=0?"+":"")+fmt2(d.pnl)} USDT <span class="muted">(${php(d.pnl)})</span></td><td class="${d.ret>=0?"good":"bad"}">${pct(d.ret)}</td><td>${d.hit?'<span class="pill good">hit</span>':`<span class="muted">${(d.ret-S.target).toFixed(2)}%</span>`}${d.ret<=-S.maxloss?' <span class="pill bad">loss limit</span>':""}</td><td>${php(d.end)}</td></tr>`; });
   $("dayTable").innerHTML = h;
   renderSessionCompare();
+  renderWeekendCompare();
   drawEquity(days);
 }
 function drawEquity(days){
@@ -1120,14 +1139,14 @@ function drawEquity(days){
 
 /* ---------- settings ---------- */
 const SF = ["balPHP","rate","risk","fee","ffee","maxlev","target","maxt","maxloss"];
-function loadSettingsForm(){ $("s_lock").checked = !!state.settings.lockOutside; $("s_remind").checked = !!state.settings.remind; SF.forEach(f=> $("s_"+f).value = +(+state.settings[f]).toFixed(4)); $("s_balNote").textContent = `That is about ${fmt2(state.settings.bal)} USDT at ${state.settings.rate} pesos per USDT.`; }
+function loadSettingsForm(){ $("s_lock").checked = !!state.settings.lockOutside; $("s_remind").checked = !!state.settings.remind; $("s_weekend").checked = !!state.settings.weekend; SF.forEach(f=> $("s_"+f).value = +(+state.settings[f]).toFixed(4)); $("s_balNote").textContent = `That is about ${fmt2(state.settings.bal)} USDT at ${state.settings.rate} pesos per USDT.`; }
 $("s_save").onclick = ()=>{ const s=Object.assign({}, state.settings); for(const f of SF){ const v = +$("s_"+f).value; if(!isFinite(v) || v<0 || ((f==="balPHP"||f==="rate") && v<=0)){ $("s_msg").innerHTML='<span class="bad">Please enter positive numbers.</span>'; return; } s[f]=v; }
-  s.maxlev = Math.max(1, Math.round(s.maxlev)); s.bal = s.balPHP/s.rate; s.lockOutside = $("s_lock").checked; s.remind = $("s_remind").checked;
+  s.maxlev = Math.max(1, Math.round(s.maxlev)); s.bal = s.balPHP/s.rate; s.lockOutside = $("s_lock").checked; s.remind = $("s_remind").checked; s.weekend = $("s_weekend").checked;
   const notes = [];
   if(s.risk>3) notes.push("Risking more than 2-3% per trade means a normal losing streak can cut your account deeply.");
   if(s.maxlev>5) notes.push("Leverage above 5x puts liquidation close to normal price swings. 3x is the recommended cap while learning.");
   $("s_msg").innerHTML = "Saved." + (notes.length?` <span class="warn">${esc(notes.join(" "))}</span>`:"");
-  state.settings = s; saveState(); loadSettingsForm(); renderStats(); renderJournal(); refreshLock(); };
+  state.settings = s; saveState(); loadSettingsForm(); renderStats(); renderJournal(); refreshLock(); renderTonight(); };
 $("s_wipe").onclick = ()=>{ if(!confirm("Delete ALL journal entries? This cannot be undone. (Settings are kept.)")) return; state.trades=[]; saveState(); renderJournal(); renderStats(); refreshLock(); };
 $("futUnlock").onclick = ()=>{ if(!confirm("Unlock futures before finishing 15 spot trades or 14 days? Futures can lose money faster, including in both directions. Only continue if you understand stops, isolated margin and liquidation (see the Learn tab).")) return; state.settings.futUnlocked = true; saveState(); refreshLock(); };
 
@@ -1143,21 +1162,29 @@ function zonedToUtc(key, hh, mm, zone){
 function addDays(key, n){ const [y,m,d] = key.split("-").map(Number); const t = new Date(Date.UTC(y,m-1,d+n)); return t.toISOString().slice(0,10); }
 function weekdayOf(key){ const [y,m,d] = key.split("-").map(Number); return new Date(Date.UTC(y,m-1,d)).getUTCDay(); }
 function windowFor(key){
+  const wd = weekdayOf(key), weekday = wd>=1 && wd<=5;
+  if(!weekday){
+    // weekend experiment: crypto only, fixed 9 PM to 1 AM Manila (Manila has no summer time)
+    const start = zonedToUtc(key, 21, 0, MNL);
+    return {key, start, end: start + 4*3600000, pre: start - 15*60000, weekday:false, weekend:true, active: !!state.settings.weekend};
+  }
   const start = zonedToUtc(key, 8, 0, "America/New_York");   // New York opens
   const end = zonedToUtc(key, 17, 0, "Europe/London");        // London closes (next day in Manila)
-  const wd = weekdayOf(key);
-  return {key, start, end, pre: start - 15*60000, weekday: wd>=1 && wd<=5};
+  return {key, start, end, pre: start - 15*60000, weekday:true, weekend:false, active:true};
 }
+function maxTradesFor(w){ return w && w.weekend ? 1 : state.settings.maxt; }
+const isWeekendKey = k => { const d = weekdayOf(k); return d===0 || d===6; };
+function isWeekendTrade(t){ if(t.weekend!=null) return !!t.weekend; const k = t.sessionDate || t.date; return !!k && isWeekendKey(k); }
 const PRE_MS = 15*60000;
 function currentWindow(now=Date.now()){
   const today = manilaDateKey(now);
   for(const k of [addDays(today,-1), today]){
     const w = windowFor(k);
-    if(!w.weekday) continue;
+    if(!w.active) continue;
     if(now >= w.start && now < w.end) return Object.assign(w, {phase:"open"});
     if(now >= w.pre && now < w.start) return Object.assign(w, {phase:"pre"});
   }
-  for(let i=0;i<8;i++){ const w = windowFor(addDays(today,i)); if(w.weekday && w.start > now) return Object.assign(w, {phase:"closed"}); }
+  for(let i=0;i<8;i++){ const w = windowFor(addDays(today,i)); if(w.active && w.start > now) return Object.assign(w, {phase:"closed"}); }
   return null;
 }
 const dur = ms => { const m = Math.max(0, Math.round(ms/60000)); const h = Math.floor(m/60); return h ? `${h}h ${m%60}m` : `${m} min`; };
@@ -1171,19 +1198,27 @@ function lockReason(){
   const S = state.settings; if(!S.lockOutside) return null;
   const w = currentWindow();
   if(!w || w.phase!=="open") return `Session closed. Next session starts ${w?tMNL(new Date(w.start), true):"on a weekday"}.`;
-  if(sessionTrades(w).length >= S.maxt) return `You already took ${S.maxt} trade${S.maxt===1?"":"s"} tonight (your limit).`;
+  const mt = maxTradesFor(w);
+  if(sessionTrades(w).length >= mt) return `You already took ${mt} trade${mt===1?"":"s"} tonight (your ${w.weekend?"weekend ":""}limit).`;
   if(sessionLossPct(w) <= -S.maxloss) return `You hit your ${S.maxloss}% loss limit tonight. Done for today.`;
   return null;
 }
-function applyLockToButton(btn){
-  const r = lockReason(); if(!r) return;
+function weekendRule(a){
+  const w = currentWindow();
+  if(!a || !w || !w.weekend || w.phase!=="open") return null;
+  if(a.market==="futures") return "The weekend session is spot only. Switch Market to Spot on the Analyze tab.";
+  if(categoryOf(a.pair)!=="crypto") return "The weekend session is crypto only: the real market behind this one is closed until Monday.";
+  return null;
+}
+function applyLockToButton(btn, a){
+  const r = lockReason() || (state.settings.lockOutside ? weekendRule(a) : null); if(!r) return;
   btn.disabled = true; btn.title = r;
   const n = document.createElement("div"); n.className = "note warn"; n.style.whiteSpace = "normal"; n.textContent = r + " (You can still log a trade you already made in the Journal form.)";
   btn.insertAdjacentElement("afterend", n);
 }
 const CHECKS = [
   ["news", () => `I checked tonight's news on <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">the calendar</a>. No big red-folder event in the next hour, or I'll wait until after it.`],
-  ["limits", w => { const lp = sessionLossPct(w), n = sessionTrades(w).length; return `I know my limits: at most ${state.settings.maxt} trades and a ${state.settings.maxloss}% loss tonight (so far: ${n} trade${n===1?"":"s"}, ${pct(lp)}).`; }],
+  ["limits", w => { const lp = sessionLossPct(w), n = sessionTrades(w).length; const mt = maxTradesFor(w); return `I know my limits: at most ${mt} trade${mt===1?"":"s"}${w.weekend?", crypto on spot only,":""} and a ${state.settings.maxloss}% loss tonight (so far: ${n} trade${n===1?"":"s"}, ${pct(lp)}).`; }],
   ["open", () => { const n = state.trades.filter(t=>tradeCalc(t).open).length; return `I checked my open trades (${n} open) and their stops are set on Gate.io.`; }],
   ["rules", () => `I will only take a trade when the plan, the checklist and the "When to trade" box all agree. No trade is a fine result.`]
 ];
@@ -1195,7 +1230,7 @@ function followed(key){
   const outside = state.trades.filter(t=>!t.inSession && t.savedAt && manilaDateKey(t.savedAt - 6*3600000)===key);
   const skippedWisely = /tired|Stressed|Excited/.test(rec.mood||"") && tradesIn.length===0;
   if(outside.length) return "broken";
-  if(tradesIn.length > state.settings.maxt) return "broken";
+  if(tradesIn.length > maxTradesFor(w)) return "broken";
   if(tradesIn.length && !(rec.doneAt && rec.doneAt <= Math.min(...tradesIn.map(t=>t.savedAt)))) return "broken";
   if(!checklistDone(rec) && !skippedWisely) return "broken";
   if(sessionLossPct(w) < -state.settings.maxloss - 0.5) return "broken";
@@ -1206,25 +1241,28 @@ function habitSessions(){
   if(!keys.length) return [];
   const now = Date.now(); const out = [];
   for(let k = keys[0]; k <= manilaDateKey(now); k = addDays(k,1)){
-    const w = windowFor(k); if(!w.weekday || w.pre > now) continue;
+    const w = windowFor(k); if(!w.active || w.pre > now) continue;
     const finished = w.end <= now;
     const r = followed(k);
+    if(w.weekend && r==="missed"){ if(finished) out.push({key:k, r:"rest"}); continue; } // a weekend night off is rest, not a miss
     if(!finished && r!=="ok") continue; // tonight only counts once it's earned
     out.push({key:k, r});
   }
   return out;
 }
 function renderTonight(){
+  renderCoach();
   const S = state.settings, w = currentWindow(), now = Date.now();
   if(!w){ $("ssStatus").textContent = "No session found."; return; }
-  $("ssWindow").textContent = `${tMNL(new Date(w.start))} to ${tMNL(new Date(w.end))}, Manila time`;
+  $("ssWindow").textContent = `${w.weekend?"Weekend crypto session, ":""}${tMNL(new Date(w.start))} to ${tMNL(new Date(w.end))}, Manila time`;
   const pill = $("ssPill");
   if(w.phase==="open"){ pill.className="pill good"; pill.textContent="Session open"; $("ssStatus").innerHTML = `Open now. <b>${dur(w.end-now)}</b> left (hard stop at ${tMNL(new Date(w.end))}).`; }
   else if(w.phase==="pre"){ pill.className="pill warn"; pill.textContent="Get ready"; $("ssStatus").innerHTML = `Starts in <b>${dur(w.start-now)}</b>. Go through the checklist below.`; }
-  else { pill.className="pill"; pill.textContent="Closed"; const wd = weekdayOf(manilaDateKey(now)); $("ssStatus").innerHTML = `Next session: <b>${tMNL(new Date(w.start), true)}</b> (in ${dur(w.start-now)}).` + ((wd===6||wd===0)?" It's the weekend: forex, gold and stock markets are shut. A good time to review your journal.":""); }
+  else { pill.className="pill"; pill.textContent="Closed"; const wd = weekdayOf(manilaDateKey(now)); $("ssStatus").innerHTML = `Next session: <b>${tMNL(new Date(w.start), true)}</b> (in ${dur(w.start-now)}).` + ((wd===6||wd===0) && !w.weekend ?" It's the weekend: forex, gold and stock markets are shut. A good time to review your journal.":"") + (w.weekend?" This is the weekend crypto session: spot only, 1 trade, same loss limit. Skipping it is a perfectly good rest night.":""); }
+  if(w.weekend && w.phase!=="closed") $("ssStatus").innerHTML += " <br><span class=\"note\">Weekend rules: crypto on spot only, at most 1 trade, same loss limit. Not trading tonight counts as a rest night.</span>";
   const n = sessionTrades(w).length, lp = sessionLossPct(w);
   $("ssLimits").innerHTML = w.phase==="closed" ? "Plans and Add-to-journal buttons are locked until the session opens." + (S.lockOutside?"":" (Lock is off in Settings.)")
-    : `Tonight: ${n} of ${S.maxt} trades, result ${pct(lp)} (limit -${S.maxloss}%).` + (lockReason() && w.phase==="open" ? ` <span class="bad">${esc(lockReason())}</span>` : "");
+    : `Tonight: ${n} of ${maxTradesFor(w)} trade${maxTradesFor(w)===1?"":"s"}, result ${pct(lp)} (limit -${S.maxloss}%).` + (lockReason() && w.phase==="open" ? ` <span class="bad">${esc(lockReason())}</span>` : "");
   const rec = w.phase==="closed" ? null : sessionRec(w.key);
   $("ssChecks").innerHTML = CHECKS.map(([k,txt])=>`<li><label style="flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink);font-size:14px"><input type="checkbox" data-ck="${k}" ${rec&&rec.checks[k]?"checked":""} ${rec?"":"disabled"}> <span>${txt(w)}</span></label></li>`).join("");
   $("ssMood").disabled = !rec; $("ssMood").value = rec ? rec.mood||"" : "";
@@ -1235,16 +1273,16 @@ function renderTonight(){
   $("ssScan").disabled = !(w.phase==="open" && done);
   $("ssScanMsg").textContent = w.phase!=="open" ? "Available when the session opens." : !done ? "Finish the checklist first." : "";
   // streak
-  const hs = habitSessions(); let cur = 0; for(let i=hs.length-1;i>=0 && hs[i].r==="ok";i--) cur++;
+  const hsAll = habitSessions(), hs = hsAll.filter(h=>h.r!=="rest"); let cur = 0; for(let i=hs.length-1;i>=0 && hs[i].r==="ok";i--) cur++;
   let best = 0, run = 0; hs.forEach(h=>{ run = h.r==="ok" ? run+1 : 0; best = Math.max(best, run); });
   const ok = hs.filter(h=>h.r==="ok").length;
   const tile = (k,v,cls="") => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
   $("ssStreak").innerHTML = tile("Current streak", `${cur} night${cur===1?"":"s"}`, cur?"good":"") + tile("Best streak", `${best}`) + tile("Nights followed", hs.length?`${ok} of ${hs.length}`:"-");
-  $("ssDots").innerHTML = hs.slice(-20).map(h=>`<span title="${h.key}: ${h.r==="ok"?"followed":h.r==="missed"?"missed":"rule broken"}" style="display:inline-flex;flex-direction:column;align-items:center;font-size:10px;color:var(--muted)"><span style="width:18px;height:18px;border-radius:50%;background:${h.r==="ok"?"var(--good)":h.r==="missed"?"var(--line)":"var(--bad)"}"></span>${h.key.slice(5)}</span>`).join("") || `<span class="note">Your nights will show here once you use the checklist.</span>`;
+  $("ssDots").innerHTML = hsAll.slice(-20).map(h=>`<span title="${h.key}: ${h.r==="ok"?"followed":h.r==="missed"?"missed":h.r==="rest"?"weekend rest night":"rule broken"}" style="display:inline-flex;flex-direction:column;align-items:center;font-size:10px;color:var(--muted)"><span style="width:18px;height:18px;border-radius:50%;background:${h.r==="ok"?"var(--good)":h.r==="missed"?"var(--line)":h.r==="rest"?"transparent;border:2px dashed var(--accent);box-sizing:border-box":"var(--bad)"}"></span>${h.key.slice(5)}</span>`).join("") || `<span class="note">Your nights will show here once you use the checklist.</span>`;
 }
 $("ssMood").onchange = ()=>{ const w = currentWindow(); if(!w || w.phase==="closed") return; const r = sessionRec(w.key); r.mood = $("ssMood").value; if(checklistDone(r) && !r.doneAt) r.doneAt = Date.now(); saveState(); renderTonight(); };
 $("ssCats").innerHTML = [["crypto","Crypto"]].concat(Object.entries(CATS).map(([k,c])=>[k,c.label])).map(([k,l])=>`<option value="${k}" ${k==="crypto"?"selected":""}>${esc(l)}</option>`).join("");
-$("ssScan").onclick = ()=>{ const cats = [...$("ssCats").selectedOptions].map(o=>o.value); const w = currentWindow(); if(w){ const r = sessionRec(w.key); r.scanned = Date.now(); saveState(); } showTab("scan"); runScan(cats.length?cats:["crypto"]); };
+$("ssScan").onclick = ()=>{ let cats = [...$("ssCats").selectedOptions].map(o=>o.value); const w = currentWindow(); if(w && w.weekend){ cats = ["crypto"]; $("market").value = "spot"; refreshLock(); } if(w){ const r = sessionRec(w.key); r.scanned = Date.now(); saveState(); } showTab("scan"); runScan(cats.length?cats:["crypto"]); };
 $("ssNotify").onclick = async ()=>{
   try{ if(!("Notification" in window)){ $("ssNotifyMsg").textContent = "This browser can't show pop-ups. The app will still beep while it's open."; return; }
     const p = await Notification.requestPermission(); $("ssNotifyMsg").textContent = p==="granted" ? "Pop-up reminders are on. Keep this page open (it can be in the background)." : "Pop-ups were not allowed. The app will still beep while it's open."; beep(1); }
@@ -1276,6 +1314,114 @@ function renderSessionCompare(){
     const w = cs.filter(c=>c.pnl>0).length, rs = cs.filter(c=>c.r!=null).map(c=>c.r), tot = cs.reduce((s,c)=>s+c.pnl,0);
     h += `<tr><td>${k}</td><td>${cs.length}</td><td>${cs.length?Math.round(w/cs.length*100)+"%":"-"}</td><td>${rs.length?(rs.reduce((s,x)=>s+x,0)/rs.length).toFixed(2):"-"}</td><td class="${tot>=0?"good":"bad"}">${cs.length?(tot>=0?"+":"")+fmt2(tot)+" USDT ("+php(tot)+")":"-"}</td></tr>`; });
   $("sessCompare").innerHTML = h;
+}
+
+/* ---------- weekend vs weekday ---------- */
+function groupStats(cs){ const w = cs.filter(c=>c.pnl>0).length, rs = cs.filter(c=>c.r!=null).map(c=>c.r), tot = cs.reduce((s,c)=>s+c.pnl,0);
+  return {n:cs.length, win: cs.length? w/cs.length : null, avgR: rs.length ? rs.reduce((s,x)=>s+x,0)/rs.length : null, tot}; }
+function weekendSplit(){ const g = {weekday:[], weekend:[]}; state.trades.forEach(t=>{ const c = tradeCalc(t); if(c.open) return; g[isWeekendTrade(t)?"weekend":"weekday"].push(c); }); return {weekday:groupStats(g.weekday), weekend:groupStats(g.weekend)}; }
+function renderWeekendCompare(){
+  const sp = weekendSplit();
+  let h = `<tr><th></th><th>Closed trades</th><th>Win rate</th><th>Average R</th><th>Total</th></tr>`;
+  [["Weekday nights", sp.weekday], ["Weekend nights", sp.weekend]].forEach(([k,g])=>{
+    h += `<tr><td>${k}</td><td>${g.n}</td><td>${g.n?Math.round(g.win*100)+"%":"-"}</td><td>${g.avgR==null?"-":g.avgR.toFixed(2)}</td><td class="${g.tot>=0?"good":"bad"}">${g.n?(g.tot>=0?"+":"")+fmt2(g.tot)+" USDT ("+php(g.tot)+")":"-"}</td></tr>`; });
+  $("wkCompare").innerHTML = h;
+  const a = sp.weekday, b = sp.weekend;
+  $("wkVerdict").innerHTML = b.n < 5 || a.n < 5 ? `Pip needs at least 5 closed trades on each side before judging the experiment (now ${a.n} weekday, ${b.n} weekend).`
+    : b.avgR != null && a.avgR != null && b.avgR < a.avgR - 0.25 ? `<span class="warn">So far your weekend trades do worse than your weekday ones (average R ${b.avgR.toFixed(2)} vs ${a.avgR.toFixed(2)}). Think about turning the weekend session off in Settings and resting instead.</span>`
+    : b.avgR != null && a.avgR != null && b.avgR > a.avgR + 0.25 ? `<span class="good">So far your weekend trades are doing at least as well as weekdays. Keep the 1-trade limit and keep watching.</span>`
+    : `So far weekend and weekday results are about the same. Keep watching; small samples can mislead.`;
+}
+
+/* ---------- Pip's coach: spots bad patterns and says so kindly ---------- */
+const DAY = 864e5;
+function tradeTime(t){ return t.savedAt || (t.date ? new Date(t.date+"T21:00:00+08:00").getTime() : 0); }
+function closeTime(t){ return t.closedAt || (t.xdate ? new Date(t.xdate+"T23:00:00+08:00").getTime() : tradeTime(t)); }
+function coachFlags(now=Date.now()){
+  const S = state.settings, flags = [], since = now - 14*DAY;
+  const recent = state.trades.filter(t=>tradeTime(t) >= since);
+  const closed = state.trades.map(t=>({t, c:tradeCalc(t)})).filter(x=>!x.c.open).sort((a,b)=>closeTime(a.t)-closeTime(b.t));
+  const ids = arr => arr.map(x=>(x.t||x).id).join(",");
+  const plural = (n, w) => `${n} ${w}${n===1?"":"s"}`;
+
+  // 1. losing streak
+  let streak = []; for(let i=closed.length-1; i>=0 && closed[i].c.pnl<=0; i--) streak.push(closed[i]);
+  if(streak.length >= 3) flags.push({id:"streak", sig:ids(streak), level:"bad", title:`${streak.length} losses in a row`,
+    text:`Every trader has losing runs, so this is not a verdict on you. But a streak is when people start forcing trades. Pip suggests skipping the next session or trading at half your usual risk, and reading the lessons from these ${streak.length} trades first. Are they the same mistake, or just bad luck?`});
+  else if(streak.length === 2) flags.push({id:"streak2", sig:ids(streak), level:"info", title:"2 losses in a row",
+    text:`That is normal. Just check that the next trade is one the plan really supports, not a way to win it back.`});
+
+  // 2. revenge trading: a new trade within an hour of a loss, or trading while wanting to "win back"
+  const rev = [];
+  closed.filter(x=>x.c.pnl<0).forEach(l=>{ const ct = closeTime(l.t); state.trades.forEach(t=>{ const st = tradeTime(t); if(t.id!==l.t.id && st > ct && st - ct <= 3600000 && st >= since) rev.push(t); }); });
+  Object.entries(state.sessions||{}).forEach(([k,r])=>{ if(/win back/i.test(r.mood||"")) state.trades.filter(t=>t.sessionDate===k && tradeTime(t)>=since).forEach(t=>rev.push(t)); });
+  const revU = [...new Map(rev.map(t=>[t.id,t])).values()];
+  if(revU.length) flags.push({id:"revenge", sig:ids(revU), level:"bad", title:"Possible revenge trading",
+    text:`${plural(revU.length,"trade")} in the last 2 weeks ${revU.length===1?"was":"were"} opened within an hour of a loss, or on a night you said you wanted to win losses back. After a loss, the kindest rule is: close the app for the night. The market will still be there tomorrow.`});
+
+  // 3. trading outside the session
+  const outside = recent.filter(t=>t.inSession===false);
+  if(outside.length) flags.push({id:"outside", sig:ids(outside), level:"warn", title:`${plural(outside.length,"trade")} outside the session`,
+    text:`In the last 2 weeks you logged ${plural(outside.length,"trade")} outside your 9 PM to 1 AM window. If the plan looked good earlier, write it down and check it again when the session opens. Waiting is part of the habit.`});
+
+  // 4. skipping the checklist
+  const skipped = [];
+  const byNight = {}; recent.filter(t=>t.inSession && t.sessionDate).forEach(t=>(byNight[t.sessionDate] = byNight[t.sessionDate]||[]).push(t));
+  Object.entries(byNight).forEach(([k,ts])=>{ const r = state.sessions[k]; const first = Math.min(...ts.map(t=>t.savedAt||Infinity)); if(!r || !r.doneAt || r.doneAt > first) skipped.push(k); });
+  if(skipped.length) flags.push({id:"checklist", sig:skipped.join(","), level:"warn", title:`Checklist skipped on ${plural(skipped.length,"night")}`,
+    text:`On ${skipped.join(", ")} you traded before finishing the pre-session checklist. It takes two minutes and it is the part that protects you on tired or emotional nights.`});
+
+  // 5. moving stops / losing more than planned
+  const widened = recent.filter(t=>t.stopWidened);
+  if(widened.length) flags.push({id:"stops", sig:ids(widened), level:"bad", title:"Stop moved further away",
+    text:`On ${widened.map(t=>t.pair).join(", ")} the stop was moved further from the entry after the trade was logged. Moving a stop closer to lock in profit is fine; moving it away turns a small planned loss into a big unplanned one.`});
+  const stopLoss = x => { const f = (x.t.market==="Futures" ? S.ffee : S.fee)/100; return x.c.plannedRisk + x.t.size*f + x.c.qty*x.t.stop*f; }; // planned loss incl. fees
+  const overLoss = closed.filter(x=>x.c.pnl < 0 && x.c.plannedRisk > 0 && -x.c.pnl > 1.25*stopLoss(x) && closeTime(x.t) >= since);
+  if(overLoss.length) flags.push({id:"overloss", sig:ids(overLoss), level:"warn", title:"Lost more than planned",
+    text:`${plural(overLoss.length,"trade")} lost clearly more than planned at the stop, fees included (${overLoss.map(x=>x.t.pair+" "+x.c.r.toFixed(1)+"R").join(", ")}). That usually means the stop was not set on Gate.io, was moved, or price jumped past it. Set the stop order right after you buy.`});
+
+  // 6. oversized risk or leverage
+  const big = recent.filter(t=>{ const c = tradeCalc(t); return (c.plannedRisk/S.bal*100 > S.risk*1.5) || (t.market==="Futures" && +t.lev > S.maxlev); });
+  if(big.length) flags.push({id:"risk", sig:ids(big), level:"bad", title:"Trade size above your rules",
+    text:`${big.map(t=>{ const c = tradeCalc(t); return `${t.pair}: risked ${(c.plannedRisk/S.bal*100).toFixed(1)}% of your balance${t.market==="Futures"&&+t.lev>S.maxlev?`, ${t.lev}x leverage`:""}`; }).join("; ")}. Your rule is ${S.risk}% risk per trade and at most ${S.maxlev}x leverage on futures. Use the position size from Pip's plan so one loss stays small.`});
+
+  // 7. weekend rules and results
+  const wkBroken = recent.filter(t=>isWeekendTrade(t) && (t.market==="Futures" || categoryOf(t.pair)!=="crypto"));
+  if(wkBroken.length) flags.push({id:"wkrules", sig:ids(wkBroken), level:"warn", title:"Weekend rule broken",
+    text:`The weekend session is crypto on spot only, but ${wkBroken.map(t=>t.pair+" ("+t.market.toLowerCase()+")").join(", ")} ${wkBroken.length===1?"was":"were"} traded on a weekend. Real markets behind non-crypto pairs are shut and can jump on Monday.`});
+  const wkNights = {}; state.trades.filter(t=>isWeekendTrade(t) && t.sessionDate).forEach(t=>(wkNights[t.sessionDate]=(wkNights[t.sessionDate]||0)+1));
+  const wkOver = Object.entries(wkNights).filter(([k,n])=>n>1 && windowFor(k).start >= since).map(([k])=>k);
+  if(wkOver.length) flags.push({id:"wkmax", sig:wkOver.join(","), level:"warn", title:"More than 1 trade on a weekend night",
+    text:`On ${wkOver.join(", ")} you took more than the 1 weekend trade. The weekend is a test; keep it small so the comparison is fair.`});
+  const sp = weekendSplit();
+  if(sp.weekend.n >= 5 && sp.weekday.n >= 5 && sp.weekend.avgR != null && sp.weekday.avgR != null && sp.weekend.avgR < sp.weekday.avgR - 0.25 && sp.weekend.tot < 0)
+    flags.push({id:"wkworse", sig:`${sp.weekend.n}/${sp.weekday.n}`, level:"warn", title:"Weekends are doing worse than weekdays",
+      text:`Weekend trades: ${sp.weekend.n} closed, average ${sp.weekend.avgR.toFixed(2)}R, total ${php(sp.weekend.tot)}. Weekdays: average ${sp.weekday.avgR.toFixed(2)}R. If this keeps up, consider turning the weekend session off in Settings and using weekends to rest and review.`});
+
+  // 8. rest days
+  const today = manilaDateKey(now);
+  const night = t => t.sessionDate || t.date;
+  const traded = new Set(state.trades.map(night).filter(Boolean));
+  let run = 0; for(let i=1;i<=7;i++){ if(traded.has(addDays(today,-i))) run++; else break; }
+  if(run >= 6) flags.push({id:"rest", sig:today, level: run>=7?"warn":"info", title: run>=7 ? "No rest night in a week" : "Time for a rest night",
+    text:`You have traded ${run} nights in a row. A rested mind makes better trades, so Pip suggests at least one full night a week with no charts. Tonight would be a good one.`});
+  else if(isWeekendKey(today) && traded.has(addDays(today,-1)) && isWeekendKey(addDays(today,-1)) && S.weekend)
+    flags.push({id:"rest-sun", sig:today, level:"info", title:"Weekend rest reminder",
+      text:`You traded last night. Consider keeping tonight as your rest night, so you start the week fresh.`});
+  return flags;
+}
+function coachSeen(){ return state.coachSeen || (state.coachSeen = {}); }
+function coachDismissed(f){ return coachSeen()[f.id] === f.sig; }
+function renderCoach(){
+  const flags = coachFlags(); const live = flags.filter(f=>!coachDismissed(f));
+  const order = {bad:0, warn:1, info:2}; live.sort((a,b)=>order[a.level]-order[b.level]);
+  const box = $("coachBox"); if(!box) return;
+  box.innerHTML = live.length
+    ? `<ul class="coach">${live.map(f=>`<li class="${f.level}"><b>${esc(f.title)}</b>${esc(f.text)}<br><button class="btn ghost" data-coach="${esc(f.id)}">Got it</button></li>`).join("")}</ul>`
+    : `<p class="note good" style="margin:6px 0 0">${state.trades.length ? "All clear. Pip sees no warning signs in your recent trades. Keep following the plan." : "Pip will watch your journal for losing streaks, trading outside the session, skipped checklists, revenge trades, moved stops, oversized trades and weekend results, and remind you here."}</p>`;
+  box.querySelectorAll("[data-coach]").forEach(b=>b.onclick=()=>{ const f = flags.find(x=>x.id===b.dataset.coach); if(f){ coachSeen()[f.id] = f.sig; saveStateLocal(); renderCoach(); } });
+  const n = live.filter(f=>f.level!=="info").length, badge = $("coachBadge");
+  badge.textContent = n; badge.classList.toggle("hidden", !n); badge.title = n ? `Pip's coach has ${n} note${n===1?"":"s"} for you` : "";
 }
 
 /* ---------- Google Sheets sync (one journal for phone and laptop) ---------- */
