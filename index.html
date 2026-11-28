@@ -84,7 +84,7 @@ html, body{max-width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;text-s
 #sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 #sheet{background:var(--card);color:var(--ink);width:100%;max-width:560px;max-height:85vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:16px max(16px, env(safe-area-inset-left, 0px)) calc(16px + env(safe-area-inset-bottom, 0px));box-shadow:0 -6px 24px rgba(0,0,0,.25)}
 @media (min-width:641px){#sheetBg{align-items:center}#sheet{border-radius:16px}}
-#sheetBg.hidden{display:none}
+#sheetBg.hidden, #coachBadge.hidden{display:none}
 #sheet .lv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 #sheet .lv div{background:var(--soft);border-radius:10px;padding:8px 10px}
 #sheet .lv span{display:block;font-size:11px;color:var(--muted)}
@@ -413,7 +413,7 @@ function normalize(s){
 }
 function loadState(){ try{ const raw = localStorage.getItem(LS_KEY); if(raw) return normalize(JSON.parse(raw)); }catch(e){} return defaultState(); }
 let state = loadState();
-function saveState(){ const r = saveStateLocal(); scheduleSync(); return r; }
+function saveState(){ const r = saveStateLocal(); markEdits(); scheduleSync(); return r; }
 function saveStateLocal(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); return true; }catch(e){ const el=$("j_msg"); if(el) el.textContent="Could not save in this browser. Use 'Save backup file' to keep your data."; return false; } }
 
 /* ---------- helpers ---------- */
@@ -1468,16 +1468,28 @@ function applyRecord(r){
   }
 }
 async function syncCall(changes){
-  const res = await fetch(syncCfg.url, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({key:syncCfg.key, changes})});
+  const ctl = new AbortController(), timer = setTimeout(()=>ctl.abort(), 30000);
+  let res;
+  try{ res = await fetch(syncCfg.url, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({key:syncCfg.key, changes}), signal:ctl.signal}); }
+  catch(e){ throw new Error(e && e.name==="AbortError" ? "The Google Sheet took too long to answer. Pip will try again shortly." : "Failed to fetch"); }
+  finally{ clearTimeout(timer); }
   if(!res.ok) throw new Error("The Google Sheet answered with error "+res.status+".");
   let j; try{ j = await res.json(); }catch(e){ throw new Error("The web app address does not look right. Use the address that ends in /exec."); }
   if(!j.ok) throw new Error(j.error==="bad_key" ? "The key does not match the one in your Google script." : "The Google Sheet refused the request ("+(j.error||"unknown")+").");
   return j.records || [];
 }
+// Remember WHEN the person changed each record, so an older copy on another device can never overwrite a newer edit.
+function markEdits(){
+  if(!syncOn()) return;
+  const now = Date.now(), loc = localRecords();
+  Object.entries(loc).forEach(([k,rec])=>{ const m = syncMeta[k]; if(m && !m.deleted && m.h !== hashOf(rec) && !m.e) m.e = now; });
+  lsSet(META_KEY, syncMeta);
+}
 function mergeServer(records){
   let changed = false;
   records.forEach(r=>{
     const k = r.kind+"|"+r.id, m = syncMeta[k];
+    if(m && m.e && m.e >= r.updatedAt) return; // this device has a newer edit; it is sent next
     if(!m || r.updatedAt > m.u){
       applyRecord(r); changed = true;
       syncMeta[k] = r.deleted ? {u:r.updatedAt, deleted:true} : {u:r.updatedAt, h:null};
@@ -1492,7 +1504,8 @@ function collectChanges(){
   const now = Date.now(), loc = localRecords(), changes = [];
   Object.entries(loc).forEach(([k,rec])=>{
     const h = hashOf(rec), m = syncMeta[k];
-    if(!m || m.deleted || m.h !== h){ syncMeta[k] = {u: Math.max(now, m?m.u+1:0), h}; changes.push({kind:rec.kind, id:rec.id, updatedAt:syncMeta[k].u, deleted:false, data:rec.data}); }
+    // a real edit carries its edit time; a change the app made by itself (for example a new setting after an update) gets the smallest bump, so it never beats a real edit made elsewhere
+    if(!m || m.deleted || m.h !== h){ syncMeta[k] = {u: !m ? now : m.deleted ? Math.max(now, m.u+1) : m.e ? Math.max(m.e, m.u+1) : m.u+1, h}; changes.push({kind:rec.kind, id:rec.id, updatedAt:syncMeta[k].u, deleted:false, data:rec.data}); }
   });
   Object.entries(syncMeta).forEach(([k,m])=>{
     if(loc[k] || m.deleted) return;
@@ -1508,10 +1521,8 @@ async function syncNow(){
   syncBusy = true; showSyncStatus("Syncing...");
   try{
     let changed = false;
-    if(!syncCfg.lastSync){
-      // first sync on this device: take what the Sheet already has, then add this device's own entries
-      changed = mergeServer(await syncCall([])) || changed;
-    }
+    // always read the Sheet first, so newer entries from the other device are taken before this device sends its own
+    changed = mergeServer(await syncCall([])) || changed;
     const changes = collectChanges();
     const recs = await syncCall(changes);
     changed = mergeServer(recs) || changed;
@@ -1524,8 +1535,10 @@ async function syncNow(){
   }finally{
     syncBusy = false; showSyncStatus();
     if(syncAgain){ syncAgain = false; setTimeout(syncNow, 500); }
+    else if(syncCfg.lastError && hasPending()){ clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 20000); } // retry unsent changes
   }
 }
+function hasPending(){ const loc = localRecords(); return Object.entries(loc).some(([k,rec])=>{ const m = syncMeta[k]; return !m || m.deleted || m.h !== hashOf(rec); }); }
 function scheduleSync(){ if(!syncOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500); }
 function showSyncStatus(msg){
   const el = $("syncBadge"), st = $("sy_status");
@@ -1560,8 +1573,9 @@ $("sy_connect").onclick = async ()=>{
   $("sy_msg").innerHTML = syncCfg.lastError ? "" : `<span class="good">Connected. ${state.trades.length} trade${state.trades.length===1?"":"s"} now in your shared journal.</span>`;
 };
 $("sy_off").onclick = ()=>{ syncCfg = {url:"", key:"", lastSync:0, lastError:""}; syncMeta = {}; lsSet(SYNC_KEY, syncCfg); lsSet(META_KEY, syncMeta); loadSyncForm(); $("sy_msg").textContent = "Sync turned off on this device. Your journal stays here and in the Sheet."; };
-window.addEventListener("focus", ()=>{ if(syncOn() && Date.now()-syncCfg.lastSync > 30000) syncNow(); });
-document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && syncOn() && Date.now()-syncCfg.lastSync > 30000) syncNow(); });
+window.addEventListener("focus", ()=>{ if(syncOn() && (Date.now()-syncCfg.lastSync > 30000 || hasPending())) syncNow(); });
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && syncOn() && (Date.now()-syncCfg.lastSync > 30000 || hasPending())) syncNow(); });
+window.addEventListener("pagehide", ()=>{ if(syncOn() && hasPending()) syncNow(); });
 setInterval(()=>{ if(syncOn() && !document.hidden) syncNow(); }, 120000);
 
 /* ---------- phone tables: each row becomes a small card, labelled from the header ---------- */
