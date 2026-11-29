@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pip</title>
+<title>RILO</title>
 <style>
 :root{
   --bg:#f6f7f9; --card:#ffffff; --ink:#1b1f24; --muted:#5f6b7a; --line:#dde2e8;
@@ -111,7 +111,7 @@ details summary{cursor:pointer;font-weight:600}
 </head>
 <body>
 <header>
-  <h1>Pip <span class="muted" style="font-weight:400;font-size:13px">your Gate.io trading coach · recommendations only</span></h1>
+  <h1>RILO <span class="muted" style="font-weight:400;font-size:13px">your Gate.io trading coach · recommendations only</span></h1>
   <span id="syncBadge" class="note"></span>
   <nav id="tabs">
     <button data-tab="tonight" class="on">Tonight<span id="coachBadge" class="hidden"></span></button>
@@ -141,7 +141,7 @@ details summary{cursor:pointer;font-weight:600}
     <div class="row"><button class="btn ghost" id="ssNotify">Turn on pop-up reminders</button><span class="note" id="ssNotifyMsg"></span></div>
   </div>
   <div class="card" id="coachCard">
-    <h2 style="margin:0">Pip's coach notes</h2>
+    <h2 style="margin:0">RILO's coach notes</h2>
     <div id="coachBox"></div>
   </div>
   <div class="card">
@@ -292,7 +292,7 @@ details summary{cursor:pointer;font-weight:600}
   </div>
   <div class="card">
     <h2>One journal on all devices (Google Sheets)</h2>
-    <p class="note">Connect Pip to a Google Sheet in your own Google account. Every device that uses the same web app address and key shares one journal, your settings and your habit streak. Pip keeps working offline and catches up later.</p>
+    <p class="note">Connect RILO to a Google Sheet in your own Google account. Every device that uses the same web app address and key shares one journal, your settings and your habit streak. RILO keeps working offline and catches up later.</p>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
       <label>Web app address (from Apps Script)<input id="sy_url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
       <label>Your private key<input id="sy_key" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false"></label>
@@ -310,14 +310,14 @@ details summary{cursor:pointer;font-weight:600}
     <details style="margin-top:8px"><summary>How to set it up (about 5 minutes, once)</summary>
       <ol>
         <li>On your laptop, press <b>Make a new key</b>, then <b>Copy script</b>.</li>
-        <li>Open <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> and name the sheet "Pip Journal".</li>
+        <li>Open <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> and name the sheet "RILO Journal".</li>
         <li>In the sheet, open <b>Extensions &gt; Apps Script</b>. Delete what is there, paste, and press Save.</li>
         <li>Press <b>Deploy &gt; New deployment</b>. Click the gear next to "Select type" and choose <b>Web app</b>. Set "Execute as" to <b>Me</b> and "Who has access" to <b>Anyone</b>, then press <b>Deploy</b>.</li>
         <li>Google asks you to authorize. Choose your account. If you see "Google hasn't verified this app", click <b>Advanced</b>, then <b>Go to ... (unsafe)</b>, then <b>Allow</b>. This is your own script, so this warning is expected.</li>
         <li>Copy the <b>Web app URL</b> (it ends in /exec), paste it above, and press <b>Connect and sync now</b>.</li>
-        <li>On your phone, open Pip, go to Settings, paste the same address and key, and press Connect. Send them to yourself in a private chat or note; never post the key anywhere public.</li>
+        <li>On your phone, open RILO, go to Settings, paste the same address and key, and press Connect. Send them to yourself in a private chat or note; never post the key anywhere public.</li>
       </ol>
-      <p class="note">"Anyone" only means the address can be reached; without your key the script refuses every request. Your trades also appear in a readable "Trades" tab in the sheet. Edit trades in Pip, not in the sheet.</p>
+      <p class="note">"Anyone" only means the address can be reached; without your key the script refuses every request. Your trades also appear in a readable "Trades" tab in the sheet. Edit trades in RILO, not in the sheet.</p>
     </details>
   </div>
   <div class="card">
@@ -1052,7 +1052,7 @@ $("j_save").onclick = () => {
   saveState(); renderJournal(); renderStats(); refreshLock(); renderTonight();
   const warn = [dayWarnings(t.date), $("j_msg").dataset.levwarn].filter(Boolean).join(" ");
   const fresh = coachFlags().filter(f=>f.level!=="info" && !coachDismissed(f));
-  clearForm(); $("j_msg").innerHTML = "Saved." + (warn?` <span class="warn">${esc(warn)}</span>`:"") + (fresh.length?`<br><span class="warn">Pip's coach noticed: ${esc(fresh.map(f=>f.title).join("; "))}. See the Tonight tab.</span>`:"");
+  clearForm(); $("j_msg").innerHTML = "Saved." + (warn?` <span class="warn">${esc(warn)}</span>`:"") + (fresh.length?`<br><span class="warn">RILO's coach noticed: ${esc(fresh.map(f=>f.title).join("; "))}. See the Tonight tab.</span>`:"");
 };
 $("j_clear").onclick = clearForm;
 function dayWarnings(date){
@@ -1312,9 +1312,9 @@ function sessionTick(){
     const r = sessionRec(w.key);
     if(!r.reminded){ r.reminded = Date.now(); saveState(); beep(3);
       try{ if("Notification" in window && Notification.permission==="granted") new Notification("Trading session in 15 minutes", {body:`Starts ${tMNL(new Date(w.start))}. Open the Tonight tab and go through your checklist.`}); }catch(e){}
-      document.title = "⏰ Session soon - Pip";
+      document.title = "⏰ Session soon - RILO";
     }
-  } else if(document.title.startsWith("⏰")) document.title = "Pip";
+  } else if(document.title.startsWith("⏰")) document.title = "RILO";
   if(!$("tab-tonight").classList.contains("hidden")) renderTonight();
 }
 setInterval(sessionTick, 20000);
@@ -1340,13 +1340,13 @@ function renderWeekendCompare(){
     h += `<tr><td>${k}</td><td>${g.n}</td><td>${g.n?Math.round(g.win*100)+"%":"-"}</td><td>${g.avgR==null?"-":g.avgR.toFixed(2)}</td><td class="${g.tot>=0?"good":"bad"}">${g.n?(g.tot>=0?"+":"")+fmt2(g.tot)+" USDT ("+php(g.tot)+")":"-"}</td></tr>`; });
   $("wkCompare").innerHTML = h;
   const a = sp.weekday, b = sp.weekend;
-  $("wkVerdict").innerHTML = b.n < 5 || a.n < 5 ? `Pip needs at least 5 closed trades on each side before judging the experiment (now ${a.n} weekday, ${b.n} weekend).`
+  $("wkVerdict").innerHTML = b.n < 5 || a.n < 5 ? `RILO needs at least 5 closed trades on each side before judging the experiment (now ${a.n} weekday, ${b.n} weekend).`
     : b.avgR != null && a.avgR != null && b.avgR < a.avgR - 0.25 ? `<span class="warn">So far your weekend trades do worse than your weekday ones (average R ${b.avgR.toFixed(2)} vs ${a.avgR.toFixed(2)}). Think about turning the weekend session off in Settings and resting instead.</span>`
     : b.avgR != null && a.avgR != null && b.avgR > a.avgR + 0.25 ? `<span class="good">So far your weekend trades are doing at least as well as weekdays. Keep the 1-trade limit and keep watching.</span>`
     : `So far weekend and weekday results are about the same. Keep watching; small samples can mislead.`;
 }
 
-/* ---------- Pip's coach: spots bad patterns and says so kindly ---------- */
+/* ---------- RILO's coach: spots bad patterns and says so kindly ---------- */
 const DAY = 864e5;
 function tradeTime(t){ return t.savedAt || (t.date ? new Date(t.date+"T21:00:00+08:00").getTime() : 0); }
 function closeTime(t){ return t.closedAt || (t.xdate ? new Date(t.xdate+"T23:00:00+08:00").getTime() : tradeTime(t)); }
@@ -1360,7 +1360,7 @@ function coachFlags(now=Date.now()){
   // 1. losing streak
   let streak = []; for(let i=closed.length-1; i>=0 && closed[i].c.pnl<=0; i--) streak.push(closed[i]);
   if(streak.length >= 3) flags.push({id:"streak", sig:ids(streak), level:"bad", title:`${streak.length} losses in a row`,
-    text:`Every trader has losing runs, so this is not a verdict on you. But a streak is when people start forcing trades. Pip suggests skipping the next session or trading at half your usual risk, and reading the lessons from these ${streak.length} trades first. Are they the same mistake, or just bad luck?`});
+    text:`Every trader has losing runs, so this is not a verdict on you. But a streak is when people start forcing trades. RILO suggests skipping the next session or trading at half your usual risk, and reading the lessons from these ${streak.length} trades first. Are they the same mistake, or just bad luck?`});
   else if(streak.length === 2) flags.push({id:"streak2", sig:ids(streak), level:"info", title:"2 losses in a row",
     text:`That is normal. Just check that the next trade is one the plan really supports, not a way to win it back.`});
 
@@ -1396,7 +1396,7 @@ function coachFlags(now=Date.now()){
   // 6. oversized risk or leverage
   const big = recent.filter(t=>{ const c = tradeCalc(t); return (c.plannedRisk/S.bal*100 > S.risk*1.5) || (t.market==="Futures" && +t.lev > S.maxlev); });
   if(big.length) flags.push({id:"risk", sig:ids(big), level:"bad", title:"Trade size above your rules",
-    text:`${big.map(t=>{ const c = tradeCalc(t); return `${t.pair}: risked ${(c.plannedRisk/S.bal*100).toFixed(1)}% of your balance${t.market==="Futures"&&+t.lev>S.maxlev?`, ${t.lev}x leverage`:""}`; }).join("; ")}. Your rule is ${S.risk}% risk per trade and at most ${S.maxlev}x leverage on futures. Use the position size from Pip's plan so one loss stays small.`});
+    text:`${big.map(t=>{ const c = tradeCalc(t); return `${t.pair}: risked ${(c.plannedRisk/S.bal*100).toFixed(1)}% of your balance${t.market==="Futures"&&+t.lev>S.maxlev?`, ${t.lev}x leverage`:""}`; }).join("; ")}. Your rule is ${S.risk}% risk per trade and at most ${S.maxlev}x leverage on futures. Use the position size from RILO's plan so one loss stays small.`});
 
   // 7. weekend rules and results
   const wkBroken = recent.filter(t=>isWeekendTrade(t) && (t.market==="Futures" || categoryOf(t.pair)!=="crypto"));
@@ -1417,7 +1417,7 @@ function coachFlags(now=Date.now()){
   const traded = new Set(state.trades.map(night).filter(Boolean));
   let run = 0; for(let i=1;i<=7;i++){ if(traded.has(addDays(today,-i))) run++; else break; }
   if(run >= 6) flags.push({id:"rest", sig:today, level: run>=7?"warn":"info", title: run>=7 ? "No rest night in a week" : "Time for a rest night",
-    text:`You have traded ${run} nights in a row. A rested mind makes better trades, so Pip suggests at least one full night a week with no charts. Tonight would be a good one.`});
+    text:`You have traded ${run} nights in a row. A rested mind makes better trades, so RILO suggests at least one full night a week with no charts. Tonight would be a good one.`});
   else if(isWeekendKey(today) && traded.has(addDays(today,-1)) && isWeekendKey(addDays(today,-1)) && S.weekend)
     flags.push({id:"rest-sun", sig:today, level:"info", title:"Weekend rest reminder",
       text:`You traded last night. Consider keeping tonight as your rest night, so you start the week fresh.`});
@@ -1431,10 +1431,10 @@ function renderCoach(){
   const box = $("coachBox"); if(!box) return;
   box.innerHTML = live.length
     ? `<ul class="coach">${live.map(f=>`<li class="${f.level}"><b>${esc(f.title)}</b>${esc(f.text)}<br><button class="btn ghost" data-coach="${esc(f.id)}">Got it</button></li>`).join("")}</ul>`
-    : `<p class="note good" style="margin:6px 0 0">${state.trades.length ? "All clear. Pip sees no warning signs in your recent trades. Keep following the plan." : "Pip will watch your journal for losing streaks, trading outside the session, skipped checklists, revenge trades, moved stops, oversized trades and weekend results, and remind you here."}</p>`;
+    : `<p class="note good" style="margin:6px 0 0">${state.trades.length ? "All clear. RILO sees no warning signs in your recent trades. Keep following the plan." : "RILO will watch your journal for losing streaks, trading outside the session, skipped checklists, revenge trades, moved stops, oversized trades and weekend results, and remind you here."}</p>`;
   box.querySelectorAll("[data-coach]").forEach(b=>b.onclick=()=>{ const f = flags.find(x=>x.id===b.dataset.coach); if(f){ coachSeen()[f.id] = f.sig; saveStateLocal(); renderCoach(); } });
   const n = live.filter(f=>f.level!=="info").length, badge = $("coachBadge");
-  badge.textContent = n; badge.classList.toggle("hidden", !n); badge.title = n ? `Pip's coach has ${n} note${n===1?"":"s"} for you` : "";
+  badge.textContent = n; badge.classList.toggle("hidden", !n); badge.title = n ? `RILO's coach has ${n} note${n===1?"":"s"} for you` : "";
 }
 
 /* ---------- Google Sheets sync (one journal for phone and laptop) ---------- */
@@ -1471,7 +1471,7 @@ async function syncCall(changes){
   const ctl = new AbortController(), timer = setTimeout(()=>ctl.abort(), 30000);
   let res;
   try{ res = await fetch(syncCfg.url, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({key:syncCfg.key, changes}), signal:ctl.signal}); }
-  catch(e){ throw new Error(e && e.name==="AbortError" ? "The Google Sheet took too long to answer. Pip will try again shortly." : "Failed to fetch"); }
+  catch(e){ throw new Error(e && e.name==="AbortError" ? "The Google Sheet took too long to answer. RILO will try again shortly." : "Failed to fetch"); }
   finally{ clearTimeout(timer); }
   if(!res.ok) throw new Error("The Google Sheet answered with error "+res.status+".");
   let j; try{ j = await res.json(); }catch(e){ throw new Error("The web app address does not look right. Use the address that ends in /exec."); }
@@ -1599,9 +1599,9 @@ $("sessTable").innerHTML = `<tr><th>Session</th><th>Manila time (today)</th></tr
 loadSettingsForm(); clearForm(); renderJournal(); renderStats(); refreshLock(); fillPairList(); renderTonight(); loadSyncForm(); if(syncOn()) syncNow();
 </script>
 <script type="text/plain" id="gsCode">/**
- * Pip journal sync (Google Apps Script).
- * Paste this into Extensions > Apps Script of your "Pip Journal" Google Sheet.
- * Pip fills in your private key below when you use its "Copy script" button.
+ * RILO journal sync (Google Apps Script).
+ * Paste this into Extensions > Apps Script of your "RILO Journal" Google Sheet.
+ * RILO fills in your private key below when you use its "Copy script" button.
  * Anyone without this key is refused.
  */
 const PIP_KEY = 'PASTE-YOUR-PIP-KEY-HERE';
@@ -1649,7 +1649,7 @@ function doPost(e) {
   }
 }
 
-// A readable "Trades" tab, rebuilt from the records. Edit trades in Pip, not here.
+// A readable "Trades" tab, rebuilt from the records. Edit trades in RILO, not here.
 function writeTradesView_(records) {
   var head = ['Opened', 'Pair', 'Market', 'Direction', 'Leverage', 'Setup', 'Entry', 'Stop', 'Target', 'Position (USDT)',
               'Closed', 'Exit', 'Funding (USDT)', 'How it ended', 'Result (USDT)', 'Result (PHP)', 'R', 'Session', 'Why I took it', 'What I learned', 'Trade id'];

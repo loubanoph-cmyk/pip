@@ -1,7 +1,7 @@
 /**
- * Pip journal sync (Google Apps Script).
- * Paste this into Extensions > Apps Script of your "Pip Journal" Google Sheet.
- * Pip fills in your private key below when you use its "Copy script" button.
+ * RILO journal sync (Google Apps Script).
+ * Paste this into Extensions > Apps Script of your "RILO Journal" Google Sheet.
+ * RILO fills in your private key below when you use its "Copy script" button.
  * Anyone without this key is refused.
  */
 const PIP_KEY = 'PASTE-YOUR-PIP-KEY-HERE';
@@ -49,7 +49,7 @@ function doPost(e) {
   }
 }
 
-// A readable "Trades" tab, rebuilt from the records. Edit trades in Pip, not here.
+// A readable "Trades" tab, rebuilt from the records. Edit trades in RILO, not here.
 function writeTradesView_(records) {
   var head = ['Opened', 'Pair', 'Market', 'Direction', 'Leverage', 'Setup', 'Entry', 'Stop', 'Target', 'Position (USDT)',
               'Closed', 'Exit', 'Funding (USDT)', 'How it ended', 'Result (USDT)', 'Result (PHP)', 'R', 'Session', 'Why I took it', 'What I learned', 'Trade id'];
