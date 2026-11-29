@@ -139,6 +139,12 @@ a.btn.ghost{background:none;color:var(--accent);border:1px solid var(--line)}
 #pr_legend span{background:var(--card);opacity:.92;padding:1px 5px;border-radius:5px;display:inline-block;margin:0 4px 2px 0}
 .pick{display:flex;gap:4px}
 .pick input{flex:1;min-width:0;width:100%}
+#pr_float{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom, 0px));z-index:40;display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 8px;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:calc(100vw - 24px)}
+#pr_float.hidden{display:none}
+#pr_float .btn{padding:8px 14px;background:var(--accent);white-space:nowrap;flex-shrink:0}
+#pr_float .btn.ghost{background:var(--card)}
+#pr_fclock{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+body.pr-float main{padding-bottom:80px}
 #pr_active .lv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
 #pr_active .lv div{background:var(--soft);border-radius:10px;padding:8px 10px}
 #pr_active .lv span{display:block;font-size:11px;color:var(--muted)}
@@ -395,9 +401,13 @@ a.btn.ghost{background:none;color:var(--accent);border:1px solid var(--line)}
       <button class="btn ghost" id="pr_random">Random date</button>
       <button class="btn ghost hidden" id="pr_resume">Resume last replay</button>
     </div>
-    <p id="pr_status" class="note"></p>
+    <p id="pr_status" class="note">Press <b>Start replay</b> to begin. The chart and the <b>Next ▸</b> button appear then.</p>
   </div>
 
+  <div id="pr_float" class="hidden" role="toolbar" aria-label="Replay controls">
+    <span id="pr_fclock"></span>
+    <button id="pr_fnext" class="btn">Next ▸</button><button id="pr_f10" class="btn ghost">+10</button><button id="pr_fplay" class="btn ghost">Play</button>
+  </div>
   <div class="card hidden" id="pr_chartCard">
     <div class="prbar">
       <div class="seg" id="pr_tfs"><button data-tf="5m">5m</button><button data-tf="15m">15m</button><button data-tf="1h" class="on">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1D</button></div>
@@ -2033,9 +2043,12 @@ function renderLegend(){
   if(P.ind.atr && calc.atr[i]!=null) bits.push(`<span style="color:${IND.find(x=>x.id==="atr").color}">ATR ${fmtP(calc.atr[i])}</span>`);
   el.innerHTML = h + bits.join("");
 }
+function showFloat(){ const on = visible && !!R; $("pr_float").classList.toggle("hidden", !on); document.body.classList.toggle("pr-float", on); }
 function renderClock(){
   if(!R) return;
   $("pr_clock").innerHTML = `Replay time: <b>${esc(mnlText(R.T))}</b> Manila · ${esc(nyText(R.T))}`;
+  $("pr_fclock").textContent = `${R.pair.replace("_USDT","")} ${R.tf} · ${mnlText(R.T).slice(4)}`;
+  showFloat();
 }
 
 /* ---------- drawings (trend line, level, box, fib) on a layer above the chart ---------- */
@@ -2223,8 +2236,8 @@ async function step(count=1){
     persistSession();
   } finally { stepping = false; }
 }
-function stopPlay(){ if(playing){ clearInterval(playing); playing = null; } const b = $("pr_play"); if(b) b.textContent = "Play"; }
-function togglePlay(){ if(playing){ stopPlay(); return; } if(!R) return; $("pr_play").textContent = "Pause"; playing = setInterval(()=>{ if(!stepping) step(1); }, +$("pr_speed").value); }
+function stopPlay(){ if(playing){ clearInterval(playing); playing = null; } ["pr_play","pr_fplay"].forEach(id=>{ const b = $(id); if(b) b.textContent = "Play"; }); }
+function togglePlay(){ if(playing){ stopPlay(); return; } if(!R) return; $("pr_play").textContent = "Pause"; $("pr_fplay").textContent = "Pause"; playing = setInterval(()=>{ if(!stepping) step(1); }, +$("pr_speed").value); }
 
 /* ---------- paper trades ---------- */
 function isFut(){ return R && R.market==="futures"; }
@@ -2460,6 +2473,7 @@ function wire(){
   $("pr_resume").onclick = ()=>{ const s = P.session; if(!s) return; $("pr_market").value = s.market; $("pr_pair").value = s.pair; $("pr_start").value = mnlInput(s.T0); startReplay(s.market, s.pair, s.tf, s.T0, s.T, s.active); };
   document.querySelectorAll("#pr_tfs button").forEach(b=> b.onclick = ()=>switchTf(b.dataset.tf));
   $("pr_next").onclick = ()=>step(1); $("pr_next10").onclick = ()=>step(10); $("pr_play").onclick = togglePlay;
+  $("pr_fnext").onclick = ()=>step(1); $("pr_f10").onclick = ()=>step(10); $("pr_fplay").onclick = togglePlay;
   $("pr_speed").onchange = ()=>{ if(playing){ stopPlay(); togglePlay(); } };
   document.querySelectorAll("#pr_tools button").forEach(b=> b.onclick = ()=>setTool(tool===b.dataset.tool && b.dataset.tool ? "" : b.dataset.tool));
   $("pr_clearDraw").onclick = ()=>{ if(!R || !drawings().length) return; if(!confirm("Delete all drawings on "+R.pair+"?")) return; P.drawings[dkeyDraw()] = []; saveP(); };
@@ -2483,8 +2497,8 @@ function wire(){
 }
 window.practiceShow = function(on){
   visible = !!on;
-  if(!on){ stopPlay(); return; }
-  wire(); renderPaper();
+  if(!on){ stopPlay(); showFloat(); return; }
+  wire(); renderPaper(); showFloat();
   if(!R && P.session && P.session.pair) { $("pr_resume").classList.remove("hidden"); $("pr_resume").textContent = `Resume ${P.session.pair} ${P.session.tf} replay (${mnlText(P.session.T).slice(4,14)})`; }
   loadLWC().then(()=>{ if(!raf) raf = requestAnimationFrame(frame); }).catch(e=> setMsg("pr_status", esc(e.message), "bad"));
 };
