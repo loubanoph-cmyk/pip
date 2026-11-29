@@ -115,6 +115,37 @@ details summary{cursor:pointer;font-weight:600}
   #scanTable td.c-num[data-l]::before{text-align:right}
   #scanTable .pill{white-space:normal}
 }
+/* ---------- practice (chart replay) ---------- */
+.prbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+.seg button,.seg select{background:none;border:0;border-right:1px solid var(--line);border-radius:0;color:var(--ink);padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}
+.seg > :last-child{border-right:0}
+.seg button.on{background:var(--accent);color:#fff}
+.seg button:disabled{opacity:.45;cursor:default}
+button.btn.small{padding:4px 10px;font-size:13px}
+a.btn{display:inline-block;font:inherit;border-radius:8px;padding:7px 14px;text-decoration:none;background:var(--accent);color:#fff}
+a.btn.ghost{background:none;color:var(--accent);border:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chips label{flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;color:var(--ink);cursor:pointer}
+.flex2.hidden,.chips.hidden{display:none}
+.chips .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
+#pr_wrap{position:relative;height:min(62vh,560px);min-height:320px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#pr_chart{position:absolute;inset:0}
+#pr_wrap canvas{background:transparent;border-radius:0;width:auto}
+#pr_chart table,#pr_chart tr,#pr_chart td{padding:0;border:0;white-space:normal;font-size:inherit}
+#pr_draw{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
+#pr_draw.active{pointer-events:auto;cursor:crosshair;touch-action:none}
+#pr_legend{position:absolute;left:6px;top:4px;right:70px;z-index:4;font-size:12px;line-height:1.45;pointer-events:none;color:var(--ink)}
+#pr_legend span{background:var(--card);opacity:.92;padding:1px 5px;border-radius:5px;display:inline-block;margin:0 4px 2px 0}
+.pick{display:flex;gap:4px}
+.pick input{flex:1;min-width:0;width:100%}
+#pr_active .lv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#pr_active .lv div{background:var(--soft);border-radius:10px;padding:8px 10px}
+#pr_active .lv span{display:block;font-size:11px;color:var(--muted)}
+@media (max-width:640px){
+  #pr_wrap{height:56vh;min-height:300px}
+  .seg button,.seg select{padding:6px 8px}
+}
 </style>
 </head>
 <body>
@@ -125,6 +156,7 @@ details summary{cursor:pointer;font-weight:600}
     <button data-tab="tonight" class="on">Tonight<span id="coachBadge" class="hidden"></span></button>
     <button data-tab="analyze">Analyze</button>
     <button data-tab="scan">Scan</button>
+    <button data-tab="practice">Practice</button>
     <button data-tab="journal">Journal</button>
     <button data-tab="stats">Daily stats</button>
     <button data-tab="settings">Settings</button>
@@ -348,6 +380,113 @@ details summary{cursor:pointer;font-weight:600}
   </div>
 </section>
 
+<!-- PRACTICE (chart replay) -->
+<section id="tab-practice" class="hidden">
+  <div class="card">
+    <h2>Practice on real charts (replay)</h2>
+    <p class="note">Pick a market and a start date. The chart stops there and hides everything after it. Step forward one candle at a time, read the chart, draw your levels and place paper trades. Paper trades are kept apart from your real journal and real stats.</p>
+    <div class="row">
+      <label>Market<select id="pr_market"><option value="spot">Spot</option><option value="futures">Futures</option></select></label>
+      <label>Pair<input id="pr_pair" value="BTC_USDT" list="pr_pairlist" style="width:150px" autocomplete="off"></label>
+      <datalist id="pr_pairlist"></datalist>
+      <label>Timeframe<select id="pr_tf0"><option value="5m">5 minutes</option><option value="15m">15 minutes</option><option value="1h" selected>1 hour</option><option value="4h">4 hours</option><option value="1d">1 day</option></select></label>
+      <label>Start (Manila time)<input type="datetime-local" id="pr_start"></label>
+      <button class="btn" id="pr_load">Start replay</button>
+      <button class="btn ghost" id="pr_random">Random date</button>
+      <button class="btn ghost hidden" id="pr_resume">Resume last replay</button>
+    </div>
+    <p id="pr_status" class="note"></p>
+  </div>
+
+  <div class="card hidden" id="pr_chartCard">
+    <div class="prbar">
+      <div class="seg" id="pr_tfs"><button data-tf="5m">5m</button><button data-tf="15m">15m</button><button data-tf="1h" class="on">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1D</button></div>
+      <div class="seg">
+        <button id="pr_next" title="Next candle (right arrow key)">Next ▸</button>
+        <button id="pr_next10" title="Skip 10 candles">+10</button>
+        <button id="pr_play" title="Play or pause (space bar)">Play</button>
+        <select id="pr_speed" title="Play speed"><option value="1000">1 per sec</option><option value="500" selected>2 per sec</option><option value="200">5 per sec</option></select>
+      </div>
+      <span id="pr_clock" class="note"></span>
+    </div>
+    <div class="prbar">
+      <div class="seg" id="pr_tools">
+        <button data-tool="" class="on" title="Move and zoom the chart">Cursor</button>
+        <button data-tool="trend" title="Trend line: click two points">Trend line</button>
+        <button data-tool="hline" title="Horizontal level: click once">Level</button>
+        <button data-tool="box" title="Box or range: click two corners">Box</button>
+        <button data-tool="fib" title="Fib retracement: click the swing start, then the swing end">Fib</button>
+        <button data-tool="erase" title="Click a drawing to delete it">Eraser</button>
+      </div>
+      <button class="btn ghost small" id="pr_clearDraw">Clear drawings</button>
+      <button class="btn ghost small" id="pr_indBtn">Indicators</button>
+    </div>
+    <div id="pr_ind" class="chips hidden"></div>
+    <div id="pr_wrap"><div id="pr_chart"></div><canvas id="pr_draw"></canvas><div id="pr_legend"></div></div>
+    <p class="note" id="pr_hint">Drag to move the chart, pinch or scroll to zoom. Future candles are never loaded into the chart, so you cannot peek.</p>
+  </div>
+
+  <div class="flex2 hidden" id="pr_panels">
+    <div class="card">
+      <h2>Paper trade</h2>
+      <div id="pr_tradeForm">
+        <div class="grid">
+          <label>Direction<select id="pr_side"><option>Long</option><option>Short</option></select></label>
+          <label>Setup<select id="pr_setup"><option>Trend pullback</option><option>Breakout retest</option><option>NY opening range breakout</option><option>VWAP + 9/20 EMA scalp</option><option>Downtrend rally (short)</option><option>Breakdown retest (short)</option><option>Other / my own idea</option></select></label>
+          <label>Entry<select id="pr_etype"><option value="market">At next candle's open</option><option value="price">At my price (limit or stop)</option></select></label>
+          <label id="pr_entryL" class="hidden">Entry price<span class="pick"><input type="number" step="any" id="pr_entry"><button class="btn ghost small" data-pick="entry" title="Click the chart to set this price">Pick</button></span></label>
+          <label>Stop loss<span class="pick"><input type="number" step="any" id="pr_stop"><button class="btn ghost small" data-pick="stop" title="Click the chart to set this price">Pick</button></span></label>
+          <label>Take profit<span class="pick"><input type="number" step="any" id="pr_target"><button class="btn ghost small" data-pick="target" title="Click the chart to set this price">Pick</button></span></label>
+          <label>Risk % of balance<input type="number" step="0.1" id="pr_risk"></label>
+          <label id="pr_levL">Leverage<input type="number" step="1" min="1" id="pr_lev" value="1"></label>
+        </div>
+        <h3>Why I'm taking it</h3>
+        <textarea id="pr_reason" placeholder="What do I see, and what would prove me wrong?"></textarea>
+        <p class="note" id="pr_calc"></p>
+        <div class="row"><button class="btn" id="pr_place">Place paper trade</button><span id="pr_tmsg" class="note"></span></div>
+      </div>
+      <div id="pr_active" class="hidden"></div>
+    </div>
+    <div class="card">
+      <h2>Ask Claude</h2>
+      <p class="note">Copies everything RILO sees on this chart (candles, indicators, your drawings and your paper trade) with a coaching request. Paste it into the Claude app or claude.ai. It uses your Claude plan, no extra cost. Claude is asked not to reveal what happens after the replay point.</p>
+      <label>My question (optional)<textarea id="pr_q" placeholder="For example: Is this a good pullback entry? Where would you put the stop?"></textarea></label>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="pr_ask">Copy for Claude</button>
+        <button class="btn ghost" id="pr_pic">Copy chart picture</button>
+        <a class="btn ghost" id="pr_open" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a>
+      </div>
+      <p id="pr_amsg" class="note"></p>
+      <textarea id="pr_abox" class="hidden" readonly style="min-height:140px"></textarea>
+      <details style="margin-top:10px"><summary>Tip: make a "RILO coach" project in Claude</summary>
+        <p class="note">In the Claude app, create a Project called RILO coach and paste the coaching instructions below into its project instructions. Then paste each chart into a chat in that project. Claude will remember your strategy and style across chats.</p>
+        <button class="btn ghost small" id="pr_copyInstr">Copy coaching instructions</button>
+      </details>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Practice results <span class="pill">Paper</span></h2>
+    <div class="grid" id="pr_stats"></div>
+    <div class="tablewrap" style="margin-top:10px"><table id="pr_bySetup" class="stack"></table></div>
+    <h3>Paper trades</h3>
+    <div class="tablewrap"><table id="pr_table" class="stack"></table></div>
+    <p class="note">These are practice results only. They are synced with your Google Sheet like the journal, but never counted in Daily stats, the Tonight limits or the coach notes.</p>
+  </div>
+
+  <div class="card">
+    <h2>Setups to practise</h2>
+    <details><summary>4H trend + 1H pullback (RILO's main setup)</summary>
+      <ol><li>On 4h, EMA 50 is above EMA 200 and price is above both: uptrend. Only look for longs.</li><li>Switch to 1h. Wait for price to dip back to EMA 20 or EMA 50, with RSI cooling to about 40-55.</li><li>Enter when a 1h candle closes back up (a green candle that holds the EMA).</li><li>Stop under the recent swing low, or about 1.5 ATR below entry.</li><li>Targets at 1.5R and 3R. Skip it if the nearest resistance is closer than 1.5R.</li></ol></details>
+    <details><summary>Breakout and retest</summary>
+      <ol><li>Draw a Level where price was rejected two or more times.</li><li>Wait for a strong candle to close above it, ideally on higher volume.</li><li>Do not chase. Wait for price to come back and test the level from above.</li><li>Enter when the retest holds. Stop just under the level (or the retest low).</li></ol></details>
+    <details><summary>NY opening range breakout (15m or 5m)</summary>
+      <ol><li>Turn on "NY opening range". It boxes the high and low of the first 15 minutes after the New York open (9:30 PM or 10:30 PM Manila).</li><li>Wait for a 5m or 15m candle to close outside the box.</li><li>Enter on the close or on a retest of the box edge. Stop at the middle or the far side of the box.</li><li>Target 1.5R to 2R. Works best on US stocks and indices; on crypto it is weaker.</li></ol></details>
+    <details><summary>VWAP + 9/20 EMA scalp (5m or 15m)</summary>
+      <ol><li>Turn on VWAP, EMA 9 and EMA 20.</li><li>Long only when price is above VWAP and EMA 9 is above EMA 20 (short only when both are below).</li><li>Enter on a pullback to EMA 9 or 20 that holds. Stop under the pullback low.</li><li>Take profit at 1.5R or at the next level. This is fast trading: practise many times before using it for real.</li></ol></details>
+  </div>
+</section>
+
 <!-- LEARN -->
 <section id="tab-learn" class="hidden">
   <div class="card">
@@ -408,7 +547,7 @@ const LS_KEY = "trading-assistant.v1";
 
 /* ---------- storage ---------- */
 function defaultSettings(){ return {balPHP:10000, rate:58, bal:10000/58, risk:1, fee:0.2, ffee:0.05, maxlev:3, target:1.5, maxt:2, maxloss:2, futUnlocked:false, lockOutside:true, remind:true, weekend:true}; }
-function defaultState(){ return {settings:defaultSettings(), trades:[], sessions:{}}; }
+function defaultState(){ return {settings:defaultSettings(), trades:[], sessions:{}, paper:[]}; }
 function normalize(s){
   const st = Object.assign(defaultState(), s||{});
   st.settings = Object.assign(defaultSettings(), (s&&s.settings)||{});
@@ -416,6 +555,7 @@ function normalize(s){
   if(s && s.settings && s.settings.balPHP==null && s.settings.bal!=null) st.settings.balPHP = s.settings.bal*st.settings.rate;
   st.settings.bal = st.settings.balPHP/st.settings.rate;
   st.sessions = st.sessions || {};
+  st.paper = Array.isArray(st.paper) ? st.paper : []; // practice (replay) trades: kept apart from real trades and real stats
   st.trades = (st.trades||[]).map(t=>Object.assign({market:"Spot", side:"Long"}, t));
   return st;
 }
@@ -1460,6 +1600,7 @@ function localRecords(){
   state.trades.forEach(t=>{ const c = tradeCalc(t); m["trade|"+t.id] = {kind:"trade", id:t.id, data:Object.assign({}, t, c.open?{pnlUSDT:null,pnlPHP:null,r:null}:{pnlUSDT:+c.pnl.toFixed(4), pnlPHP:+(c.pnl*state.settings.rate).toFixed(2), r:c.r==null?null:+c.r.toFixed(3)})}; });
   m["settings|main"] = {kind:"settings", id:"main", data:state.settings};
   Object.entries(state.sessions||{}).forEach(([k,v])=>{ m["session|"+k] = {kind:"session", id:k, data:v}; });
+  (state.paper||[]).forEach(t=>{ m["paper|"+t.id] = {kind:"paper", id:t.id, data:t}; });
   return m;
 }
 const stripCalc = t => { const x = Object.assign({}, t); delete x.pnlUSDT; delete x.pnlPHP; delete x.r; return x; };
@@ -1473,6 +1614,10 @@ function applyRecord(r){
     state.settings = Object.assign(defaultSettings(), r.data); state.settings.bal = state.settings.balPHP/state.settings.rate;
   } else if(r.kind==="session" && r.data && !r.deleted){
     state.sessions[r.id] = r.data;
+  } else if(r.kind==="paper"){
+    const i = state.paper.findIndex(t=>t.id===r.id);
+    if(r.deleted){ if(i>=0) state.paper.splice(i,1); }
+    else if(r.data){ const t = Object.assign({}, r.data, {id:r.id}); if(i>=0) state.paper[i] = t; else state.paper.push(t); }
   }
 }
 async function syncCall(changes){
@@ -1517,7 +1662,7 @@ function collectChanges(){
   });
   Object.entries(syncMeta).forEach(([k,m])=>{
     if(loc[k] || m.deleted) return;
-    const [kind, ...rest] = k.split("|"); if(kind!=="trade") return;
+    const [kind, ...rest] = k.split("|"); if(kind!=="trade" && kind!=="paper") return;
     syncMeta[k] = {u: Math.max(now, m.u+1), deleted:true};
     changes.push({kind, id:rest.join("|"), updatedAt:syncMeta[k].u, deleted:true, data:null});
   });
@@ -1536,7 +1681,7 @@ async function syncNow(){
     changed = mergeServer(recs) || changed;
     syncCfg.lastSync = Date.now(); syncCfg.lastError = "";
     lsSet(SYNC_KEY, syncCfg); lsSet(META_KEY, syncMeta);
-    if(changed){ saveStateLocal(); loadSettingsForm(); renderJournal(); renderStats(); refreshLock(); renderTonight(); }
+    if(changed){ saveStateLocal(); loadSettingsForm(); renderJournal(); renderStats(); refreshLock(); renderTonight(); if(typeof renderPaper==="function") renderPaper(); }
   }catch(e){
     syncCfg.lastError = (e && e.message && !/Failed to fetch|NetworkError|Load failed/i.test(e.message)) ? e.message : "Offline or the Sheet could not be reached. Your entries are saved on this device and will sync later.";
     lsSet(SYNC_KEY, syncCfg); lsSet(META_KEY, syncMeta);
@@ -1600,11 +1745,751 @@ function showTab(name){
   document.querySelectorAll("main > section").forEach(s=>s.classList.toggle("hidden", s.id!=="tab-"+name));
   if(name==="stats") renderStats();
   if(name==="tonight") renderTonight();
+  if(typeof practiceShow==="function") practiceShow(name==="practice");
 }
 document.querySelectorAll("#tabs button").forEach(b=> b.onclick = ()=>showTab(b.dataset.tab));
 
 $("sessTable").innerHTML = `<tr><th>Session</th><th>Manila time (today)</th></tr>` + sessionsText().map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join("");
 loadSettingsForm(); clearForm(); renderJournal(); renderStats(); refreshLock(); fillPairList(); renderTonight(); loadSyncForm(); if(syncOn()) syncNow();
+</script>
+<script>
+"use strict";
+/* ================= PRACTICE: bar-by-bar chart replay with paper trades =================
+   Everything lives inside this function so names never clash with the main script. */
+(function(){
+const LWC_URLS = [
+  "https://unpkg.com/lightweight-charts@5.0.9/dist/lightweight-charts.standalone.production.js",
+  "https://cdn.jsdelivr.net/npm/lightweight-charts@5.0.9/dist/lightweight-charts.standalone.production.js"
+];
+const PR_KEY = "pip.practice.v1";
+const TFS = {"5m":300, "15m":900, "1h":3600, "4h":14400, "1d":86400};
+const TF_NAME = {"5m":"5-minute", "15m":"15-minute", "1h":"1-hour", "4h":"4-hour", "1d":"daily"};
+const MNL_OFF = 8*3600;        // the chart's time axis shows Manila time
+const MAX_BACK = 9900;         // Gate.io serves roughly the latest 10,000 candles of each timeframe
+const CHUNK = 900;             // candles per request (Gate.io allows up to 1,000)
+const IND = [
+  {id:"ema9",   label:"EMA 9",            color:"#f59f00"},
+  {id:"ema20",  label:"EMA 20",           color:"#2f9e44"},
+  {id:"ema50",  label:"EMA 50",           color:"#1c7ed6"},
+  {id:"ema200", label:"EMA 200",          color:"#c2255c"},
+  {id:"vwap",   label:"VWAP",             color:"#9c36b5"},
+  {id:"bb",     label:"Bollinger 20, 2",  color:"#868e96"},
+  {id:"vol",    label:"Volume",           color:"#74c0fc"},
+  {id:"rsi",    label:"RSI 14",           color:"#7048e8"},
+  {id:"atr",    label:"ATR 14",           color:"#e8590c"},
+  {id:"orb",    label:"NY opening range", color:"#e67700"}
+];
+const UP = "#26a69a", DOWN = "#ef5350";
+const COACH_INSTR = [
+  "You are my trading coach. I am a beginner swing trader on Gate.io, practising with a bar-by-bar replay of real historical candles in my app RILO. Paper trades only. Below is exactly what my chart showed at the replay point.",
+  "Rules for you:",
+  "1. Do not tell me what happened after the replay time, even if you know the real price history. Treat the last candle as \"now\".",
+  "2. Coach, don't just answer. If I haven't said what I see, first ask me one short question about the chart, then give your read.",
+  "3. Point to specific candles (by time) and price levels, and explain the why in plain English. Keep it under about 200 words unless I ask for more.",
+  "4. Judge setups against my rules: 4H trend (EMA 50 vs EMA 200, price above or below both) sets the direction; 1H pullback to EMA 20/50 with RSI cooling, or a breakout and retest, for the entry; stop beyond the swing or about 1.5 ATR; targets 1.5R and 3R; risk 1% per trade. I also practise NY opening range breakouts and VWAP + 9/20 EMA scalps on 5m/15m. Say clearly when there is no trade.",
+  "5. If I have a paper trade open, check the entry, stop, target and size, and tell me one thing to improve."
+].join("\n");
+
+let P = loadP();
+function loadP(){
+  let p = null; try{ p = JSON.parse(localStorage.getItem(PR_KEY)||"null"); }catch(e){}
+  p = p || {};
+  p.ind = Object.assign({ema9:false, ema20:true, ema50:true, ema200:true, vwap:false, bb:false, vol:true, rsi:true, atr:false, orb:false}, p.ind||{});
+  p.drawings = p.drawings || {};
+  return p;
+}
+function saveP(){ try{ localStorage.setItem(PR_KEY, JSON.stringify(P)); }catch(e){} }
+
+/* ---------- small helpers ---------- */
+const nowS = () => Math.floor(Date.now()/1000);
+function mnlParts(t){ const d = new Date((t+MNL_OFF)*1000); return {y:d.getUTCFullYear(), m:d.getUTCMonth()+1, d:d.getUTCDate(), h:d.getUTCHours(), mi:d.getUTCMinutes(), wd:d.getUTCDay()}; }
+const WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function mnlText(t){ const p = mnlParts(t); return `${WD[p.wd]} ${p.y}-${String(p.m).padStart(2,"0")}-${String(p.d).padStart(2,"0")} ${String(p.h).padStart(2,"0")}:${String(p.mi).padStart(2,"0")}`; }
+function mnlInput(t){ const p = mnlParts(t); return `${p.y}-${String(p.m).padStart(2,"0")}-${String(p.d).padStart(2,"0")}T${String(p.h).padStart(2,"0")}:${String(p.mi).padStart(2,"0")}`; }
+function fromMnlInput(v){ const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(v||""); if(!m) return null; return Date.UTC(+m[1], +m[2]-1, +m[3], +m[4], +m[5])/1000 - MNL_OFF; }
+const nyOffCache = {};
+function nyOff(t){ const k = Math.floor(t/43200); if(nyOffCache[k]==null) nyOffCache[k] = zoneOffsetMin("America/New_York", new Date(t*1000))*60; return nyOffCache[k]; }
+function nyText(t){ const d = new Date((t+nyOff(t))*1000); let h = d.getUTCHours(); const mi = String(d.getUTCMinutes()).padStart(2,"0"); return `${(h%12)||12}:${mi} ${h<12?"AM":"PM"} New York`; }
+function decimalsFor(x){ const a = Math.abs(x||0); return a>=1000?2 : a>=10?3 : a>=1?4 : a>=0.01?6 : 8; }
+const phpS = x => (x<0?"-":"") + php(Math.abs(x));
+const rnd = (x, d) => (x==null||!isFinite(x)) ? null : +(+x).toFixed(d);
+function setMsg(id, html, cls){ const el = $(id); if(!el) return; el.className = "note" + (cls?" "+cls:""); el.innerHTML = html; }
+
+/* ---------- chart library (loaded the first time Practice opens) ---------- */
+let lwcPromise = null;
+function loadLWC(){
+  if(window.LightweightCharts) return Promise.resolve();
+  if(lwcPromise) return lwcPromise;
+  lwcPromise = new Promise((resolve, reject)=>{
+    let i = 0;
+    const tryNext = ()=>{
+      if(i >= LWC_URLS.length){ lwcPromise = null; reject(new Error("The chart library could not load. Check your internet connection and open Practice again.")); return; }
+      const s = document.createElement("script"); s.src = LWC_URLS[i++]; s.async = true;
+      s.onload = ()=> window.LightweightCharts ? resolve() : tryNext();
+      s.onerror = ()=>{ s.remove(); tryNext(); };
+      document.head.appendChild(s);
+    };
+    tryNext();
+  });
+  return lwcPromise;
+}
+
+/* ---------- Gate.io history ---------- */
+const DATA = {};   // "market|pair|tf" -> {cs:[...], lo, hi, busy}
+const dkey = (market, pair, tf) => market+"|"+pair+"|"+tf;
+async function fetchRange(market, pair, tf, from, to){
+  const base = market==="futures"
+    ? `${API}/futures/usdt/candlesticks?contract=${encodeURIComponent(pair)}&interval=${tf}&from=${from}&to=${to}`
+    : `${API}/spot/candlesticks?currency_pair=${encodeURIComponent(pair)}&interval=${tf}&from=${from}&to=${to}`;
+  const raw = await getJSON(base);
+  if(!Array.isArray(raw)) return [];
+  return market==="futures"
+    ? raw.map(k => ({t:+k.t, o:+k.o, h:+k.h, l:+k.l, c:+k.c, v:+(k.sum!=null?k.sum:k.v)}))
+    : raw.map(k => ({t:+k[0], v:+k[1], c:+k[2], h:+k[3], l:+k[4], o:+k[5]}));
+}
+function earliest(tf){ return nowS() - MAX_BACK*TFS[tf]; }
+// Make sure candles covering [from, to] are loaded for this market/pair/timeframe.
+async function ensure(market, pair, tf, from, to){
+  const iv = TFS[tf], k = dkey(market, pair, tf);
+  const D = DATA[k] || (DATA[k] = {cs:[], lo:null, hi:null, busy:Promise.resolve()});
+  const job = D.busy.then(async ()=>{
+    from = Math.max(from, earliest(tf)); to = Math.min(to, nowS());
+    if(from >= to) return;
+    const gaps = [];
+    if(D.lo==null){ gaps.push([from, to]); }
+    else {
+      if(from < D.lo) gaps.push([from, D.lo - 1]);
+      if(to > D.hi) gaps.push([D.hi + 1, to]);
+    }
+    for(const [a, b] of gaps){
+      for(let s = a; s <= b; s += CHUNK*iv){
+        const e = Math.min(b, s + CHUNK*iv - 1);
+        let part;
+        try{ part = await fetchRange(market, pair, tf, s, e); }
+        catch(err){
+          const m = String(err && err.message || err);
+          if(/too long ago|10000|points ago/i.test(m)) throw new Error("Gate.io doesn't keep that much "+TF_NAME[tf]+" history. Pick a later start date, or a bigger timeframe (like 4h or 1D).");
+          if(/INVALID_CURRENCY|CONTRACT_NOT_FOUND|not found|invalid currency/i.test(m)) throw new Error(`Gate.io doesn't list ${pair} on ${market==="futures"?"futures":"spot"}. Check the pair name (for example BTC_USDT).`);
+          throw new Error(/Failed to fetch|NetworkError/i.test(m) ? "Couldn't reach Gate.io. Check your internet connection." : "Gate.io error: "+m);
+        }
+        if(part.length){
+          const map = new Map(D.cs.map(c=>[c.t, c]));
+          part.forEach(c=>{ if(isFinite(c.o) && isFinite(c.c)) map.set(c.t, c); });
+          D.cs = [...map.values()].sort((x,y)=>x.t-y.t);
+        }
+      }
+      D.lo = D.lo==null ? a : Math.min(D.lo, a);
+      D.hi = D.hi==null ? b : Math.max(D.hi, b);
+    }
+  });
+  D.busy = job.catch(()=>{});
+  await job;
+  return D;
+}
+function series(tf){ const D = DATA[dkey(R.market, R.pair, tf || R.tf)]; return D ? D.cs : []; }
+// number of candles of this timeframe that have fully closed by time T (no peeking)
+function revealedCount(cs, iv, T){ let lo = 0, hi = cs.length; while(lo < hi){ const m = (lo+hi)>>1; if(cs[m].t + iv <= T) lo = m+1; else hi = m; } return lo; }
+
+/* ---------- replay state ---------- */
+let R = null;          // {market, pair, tf, T0, T, active}
+let chart = null, candleS = null, markersApi = null, indS = {}, priceLines = [];
+let visible = false, playing = null, stepping = false, raf = 0;
+let shown = [];        // candles currently drawn on the chart (revealed only)
+let calc = {};         // indicator arrays for `shown`
+let hoverIdx = null;
+
+function persistSession(){ P.session = R ? {market:R.market, pair:R.pair, tf:R.tf, T0:R.T0, T:R.T, active:R.active||null} : null; saveP(); }
+
+/* ---------- indicators ---------- */
+function sma(vals, n){ const out = new Array(vals.length).fill(null); let s = 0; for(let i=0;i<vals.length;i++){ s += vals[i]; if(i>=n) s -= vals[i-n]; if(i>=n-1) out[i] = s/n; } return out; }
+function bands(vals, n=20, k=2){
+  const mid = sma(vals, n), up = new Array(vals.length).fill(null), dn = new Array(vals.length).fill(null);
+  for(let i=n-1;i<vals.length;i++){ let s = 0; for(let j=i-n+1;j<=i;j++) s += (vals[j]-mid[i])**2; const sd = Math.sqrt(s/n); up[i] = mid[i]+k*sd; dn[i] = mid[i]-k*sd; }
+  return {mid, up, dn};
+}
+function vwapResetKey(t){
+  const cat = categoryOf(R.pair);
+  if(cat==="stocks" || cat==="indices"){ const local = t + nyOff(t) - (9*3600+1800); return Math.floor(local/86400); } // New York session from 9:30 AM
+  return Math.floor(t/86400); // crypto and others: resets at 00:00 UTC (8 AM Manila)
+}
+function vwap(cs){
+  const out = new Array(cs.length).fill(null); let key = null, pv = 0, vv = 0;
+  cs.forEach((c,i)=>{ const k = vwapResetKey(c.t); if(k!==key){ key = k; pv = 0; vv = 0; } const tp = (c.h+c.l+c.c)/3, v = c.v>0 ? c.v : 0; pv += tp*v; vv += v; out[i] = vv>0 ? pv/vv : tp; });
+  return out;
+}
+function computeAll(cs){
+  const cl = cs.map(c=>c.c);
+  return {ema9:ema(cl,9), ema20:ema(cl,20), ema50:ema(cl,50), ema200:ema(cl,200), rsi:rsi(cl,14), atr:atr(cs,14), vwap:vwap(cs), bb:bands(cl,20,2)};
+}
+// NY opening range: high/low of the first 15 minutes after 9:30 AM New York, on weekdays, drawn until 4 PM New York
+function openingRanges(cs, iv){
+  if(iv > 900) return [];
+  const out = {};
+  cs.forEach(c=>{
+    const local = c.t + nyOff(c.t), day = Math.floor(local/86400), sec = local - day*86400, wd = new Date(day*86400000).getUTCDay();
+    if(wd===0 || wd===6) return;
+    if(sec >= 34200 && sec < 34200+900){ const o = out[day] || (out[day] = {t1: c.t - sec + 34200, t2: c.t - sec + 57600, h:-Infinity, l:Infinity}); o.h = Math.max(o.h, c.h); o.l = Math.min(o.l, c.l); }
+  });
+  return Object.values(out);
+}
+
+/* ---------- chart ---------- */
+function themeColors(){ return {bg:cssVar("--card"), ink:cssVar("--ink"), muted:cssVar("--muted"), line:cssVar("--line"), accent:cssVar("--accent")}; }
+function buildChart(){
+  const L = window.LightweightCharts, el = $("pr_chart"), th = themeColors();
+  let range = null;
+  if(chart){ try{ range = chart.timeScale().getVisibleLogicalRange(); }catch(e){} chart.remove(); chart = null; }
+  indS = {}; priceLines = []; markersApi = null;
+  chart = L.createChart(el, {
+    autoSize:true,
+    layout:{background:{type:"solid", color:th.bg}, textColor:th.muted, fontSize:11, attributionLogo:true, panes:{separatorColor:th.line}},
+    grid:{vertLines:{color:th.line+"80"}, horzLines:{color:th.line+"80"}},
+    rightPriceScale:{borderColor:th.line},
+    timeScale:{borderColor:th.line, timeVisible:true, secondsVisible:false, rightOffset:6, shiftVisibleRangeOnNewBar:true},
+    crosshair:{mode:0},
+    localization:{priceFormatter: x => fmtP(x)}
+  });
+  const ref = shown.length ? shown[shown.length-1].c : 1, dec = decimalsFor(ref);
+  candleS = chart.addSeries(L.CandlestickSeries, {upColor:UP, downColor:DOWN, wickUpColor:UP, wickDownColor:DOWN, borderVisible:false, priceFormat:{type:"price", precision:dec, minMove:Math.pow(10,-dec)}});
+  const line = (id, color, pane=0, extra={}) => chart.addSeries(L.LineSeries, Object.assign({color, lineWidth:id==="ema200"?2:1.5, priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false}, extra), pane);
+  let pane = 1;
+  if(P.ind.vol){
+    indS.vol = chart.addSeries(L.HistogramSeries, {priceScaleId:"vol", priceFormat:{type:"volume"}, priceLineVisible:false, lastValueVisible:false});
+    chart.priceScale("vol").applyOptions({scaleMargins:{top:0.82, bottom:0}});
+  }
+  if(P.ind.bb){ const c = IND.find(x=>x.id==="bb").color; indS.bbU = line("bb", c); indS.bbM = line("bb", c, 0, {lineStyle:2}); indS.bbL = line("bb", c); }
+  ["ema9","ema20","ema50","ema200","vwap"].forEach(id=>{ if(P.ind[id]) indS[id] = line(id, IND.find(x=>x.id===id).color, 0, id==="vwap"?{lineWidth:2}:{}); });
+  if(P.ind.rsi){ indS.rsi = line("rsi", IND.find(x=>x.id==="rsi").color, pane, {lastValueVisible:true}); indS.rsi.createPriceLine({price:70, color:th.muted, lineStyle:2, lineWidth:1, axisLabelVisible:false}); indS.rsi.createPriceLine({price:30, color:th.muted, lineStyle:2, lineWidth:1, axisLabelVisible:false}); pane++; }
+  if(P.ind.atr){ indS.atr = line("atr", IND.find(x=>x.id==="atr").color, pane, {lastValueVisible:true}); pane++; }
+  try{ const ps = chart.panes(); for(let i=1;i<ps.length;i++) ps[i].setStretchFactor(0.28); }catch(e){}
+  markersApi = L.createSeriesMarkers(candleS, []);
+  chart.subscribeCrosshairMove(p=>{ hoverIdx = (p && p.time!=null) ? idxOfChartTime(p.time) : null; renderLegend(); });
+  setAllData();
+  if(range) chart.timeScale().setVisibleLogicalRange(range); else scrollToEnd();
+}
+function idxOfChartTime(ct){ const t = ct - MNL_OFF; let lo = 0, hi = shown.length-1; while(lo<=hi){ const m=(lo+hi)>>1; if(shown[m].t===t) return m; if(shown[m].t<t) lo=m+1; else hi=m-1; } return null; }
+function scrollToEnd(){ if(!chart) return; const n = shown.length; const span = window.innerWidth < 640 ? 70 : 130; chart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-span), to:n+6}); }
+function pt(i, v){ return v==null || !isFinite(v) ? {time: shown[i].t+MNL_OFF} : {time: shown[i].t+MNL_OFF, value:v}; }
+function barAt(i){ const c = shown[i]; return {time:c.t+MNL_OFF, open:c.o, high:c.h, low:c.l, close:c.c}; }
+function volAt(i){ const c = shown[i]; return {time:c.t+MNL_OFF, value:c.v||0, color:(c.c>=c.o?UP:DOWN)+"66"}; }
+function indPoints(i){
+  const o = {};
+  ["ema9","ema20","ema50","ema200","vwap","rsi","atr"].forEach(id=>{ if(indS[id]) o[id] = pt(i, calc[id][i]); });
+  if(indS.bbU){ o.bbU = pt(i, calc.bb.up[i]); o.bbM = pt(i, calc.bb.mid[i]); o.bbL = pt(i, calc.bb.dn[i]); }
+  if(indS.vol) o.vol = volAt(i);
+  return o;
+}
+function recompute(){
+  const cs = series(), iv = TFS[R.tf], n = revealedCount(cs, iv, R.T);
+  const full = computeAll(cs);
+  shown = cs.slice(0, n);
+  calc = {ema9:full.ema9.slice(0,n), ema20:full.ema20.slice(0,n), ema50:full.ema50.slice(0,n), ema200:full.ema200.slice(0,n), rsi:full.rsi.slice(0,n), atr:full.atr.slice(0,n), vwap:full.vwap.slice(0,n), bb:{up:full.bb.up.slice(0,n), mid:full.bb.mid.slice(0,n), dn:full.bb.dn.slice(0,n)}};
+}
+function setAllData(){
+  if(!chart) return;
+  candleS.setData(shown.map((c,i)=>barAt(i)));
+  const cols = {};
+  shown.forEach((c,i)=>{ const o = indPoints(i); Object.entries(o).forEach(([k,v])=>{ (cols[k] || (cols[k]=[])).push(v); }); });
+  Object.entries(indS).forEach(([k,s])=> s.setData(cols[k] || []));
+  afterData();
+}
+function appendData(from){
+  for(let i=from;i<shown.length;i++){ candleS.update(barAt(i)); const o = indPoints(i); Object.entries(o).forEach(([k,v])=>{ if(indS[k]) indS[k].update(v); }); }
+  afterData();
+}
+function afterData(){ renderMarkers(); renderPriceLines(); renderLegend(); renderClock(); }
+function snapIdx(t){ let lo = 0, hi = shown.length-1, ans = -1; while(lo<=hi){ const m=(lo+hi)>>1; if(shown[m].t<=t){ ans=m; lo=m+1; } else hi=m-1; } return ans; }
+function renderMarkers(){
+  if(!markersApi) return;
+  const ms = [], add = (t, side, text, entry) => { const i = snapIdx(t); if(i<0) return; const long = side==="Long";
+    ms.push({time:shown[i].t+MNL_OFF, position: entry ? (long?"belowBar":"aboveBar") : (long?"aboveBar":"belowBar"), color: entry ? cssVar("--accent") : "#868e96", shape: entry ? (long?"arrowUp":"arrowDown") : "circle", text}); };
+  const lastT = shown.length ? shown[shown.length-1].t : 0;
+  (state.paper||[]).forEach(p=>{ if(p.pair!==R.pair || (p.market||"Spot").toLowerCase()!==R.market) return; const a = p.openedAt/1000, b = p.closedAt/1000; if(a<=lastT+TFS[R.tf]) add(a, p.side, (p.side==="Long"?"Buy":"Sell"), true); if(b && b<=lastT+TFS[R.tf]) add(b, p.side, (p.r>=0?"+":"")+(p.r!=null?p.r.toFixed(1):"")+"R", false); });
+  const A = R.active; if(A && A.status==="open") add(A.fillT, A.side, A.side==="Long"?"Buy":"Sell", true);
+  ms.sort((a,b)=>a.time-b.time);
+  markersApi.setMarkers(ms);
+}
+function renderPriceLines(){
+  if(!candleS) return;
+  priceLines.forEach(l=>{ try{ candleS.removePriceLine(l); }catch(e){} }); priceLines = [];
+  const A = R && R.active, mk = (price, color, title, dashed) => { if(price==null || !isFinite(price) || price<=0) return; priceLines.push(candleS.createPriceLine({price:+price, color, lineWidth:dashed?1:2, lineStyle:dashed?2:0, axisLabelVisible:true, title})); };
+  if(A){
+    mk(A.status==="open" ? A.fillPrice : A.entry, cssVar("--accent"), A.status==="open" ? "Entry" : "Entry (waiting)", A.status!=="open");
+    mk(A.stop, DOWN, "Stop", false); mk(A.target, UP, "Target", false);
+  } else if(!(R && R.lastClosed)) {
+    const f = formVals();
+    if(f.etype==="price") mk(f.entry, cssVar("--accent"), "Entry?", true);
+    mk(f.stop, DOWN, "Stop?", true); mk(f.target, UP, "Target?", true);
+  }
+}
+function renderLegend(){
+  const el = $("pr_legend"); if(!el || !R) return;
+  const i = hoverIdx!=null ? hoverIdx : shown.length-1; if(i<0 || !shown[i]){ el.innerHTML = ""; return; }
+  const c = shown[i], chg = c.o ? (c.c/c.o-1)*100 : 0;
+  let h = `<span><b>${esc(R.pair)}</b> ${esc(R.tf)} · ${esc(mnlText(c.t))}</span><span>O ${fmtP(c.o)} H ${fmtP(c.h)} L ${fmtP(c.l)} C <b class="${c.c>=c.o?"good":"bad"}">${fmtP(c.c)}</b> ${pct(chg)}</span><br>`;
+  const bits = [];
+  ["ema9","ema20","ema50","ema200","vwap"].forEach(id=>{ if(P.ind[id] && calc[id][i]!=null) bits.push(`<span style="color:${IND.find(x=>x.id===id).color}">${IND.find(x=>x.id===id).label} ${fmtP(calc[id][i])}</span>`); });
+  if(P.ind.rsi && calc.rsi[i]!=null) bits.push(`<span style="color:${IND.find(x=>x.id==="rsi").color}">RSI ${calc.rsi[i].toFixed(1)}</span>`);
+  if(P.ind.atr && calc.atr[i]!=null) bits.push(`<span style="color:${IND.find(x=>x.id==="atr").color}">ATR ${fmtP(calc.atr[i])}</span>`);
+  el.innerHTML = h + bits.join("");
+}
+function renderClock(){
+  if(!R) return;
+  $("pr_clock").innerHTML = `Replay time: <b>${esc(mnlText(R.T))}</b> Manila · ${esc(nyText(R.T))}`;
+}
+
+/* ---------- drawings (trend line, level, box, fib) on a layer above the chart ---------- */
+const cv = () => $("pr_draw");
+let tool = "", pending = null, hoverPt = null, dpr = 1;
+const FIBS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+const dkeyDraw = () => R ? R.market+"|"+R.pair : "";
+function drawings(){ const k = dkeyDraw(); return P.drawings[k] || (P.drawings[k] = []); }
+function timeToX(t){
+  if(!chart || !shown.length) return null;
+  const iv = TFS[R.tf], n = shown.length;
+  let logical;
+  if(t >= shown[n-1].t) logical = (n-1) + (t - shown[n-1].t)/iv;
+  else if(t <= shown[0].t) logical = (t - shown[0].t)/iv;
+  else { const i = snapIdx(t); logical = i + Math.min(0.999, (t - shown[i].t)/iv); }
+  const x = chart.timeScale().logicalToCoordinate(logical);
+  return x==null ? null : x;
+}
+function xToTime(x){
+  if(!chart || !shown.length) return null;
+  const lg = chart.timeScale().coordinateToLogical(x); if(lg==null) return null;
+  const iv = TFS[R.tf], n = shown.length, i = Math.floor(lg);
+  if(i >= n-1) return shown[n-1].t + (lg-(n-1))*iv;
+  if(i < 0) return shown[0].t + lg*iv;
+  return shown[i].t + (lg - i)*iv;
+}
+const yOf = p => candleS ? candleS.priceToCoordinate(p) : null;
+const pOf = y => candleS ? candleS.coordinateToPrice(y) : null;
+function sizeLayer(){
+  const c = cv(), w = $("pr_wrap").clientWidth, h = $("pr_wrap").clientHeight; dpr = window.devicePixelRatio || 1;
+  if(c.width !== Math.round(w*dpr) || c.height !== Math.round(h*dpr)){ c.width = Math.round(w*dpr); c.height = Math.round(h*dpr); c.style.width = w+"px"; c.style.height = h+"px"; }
+}
+function frame(){
+  if(!visible) { raf = 0; return; }
+  try{ paintLayer(); }catch(e){}
+  raf = requestAnimationFrame(frame);
+}
+function paintLayer(ctxIn, scale){
+  const c = cv(); if(!chart || !R) return;
+  if(!ctxIn) sizeLayer();
+  const ctx = ctxIn || c.getContext("2d");
+  const s = scale || dpr;
+  if(!ctxIn) ctx.clearRect(0,0,c.width,c.height);
+  let paneH, plotW; try{ paneH = chart.panes()[0].getHeight(); plotW = chart.timeScale().width(); }catch(e){ return; }
+  ctx.save(); ctx.scale(s, s); ctx.beginPath(); ctx.rect(0,0,plotW,paneH); ctx.clip();
+  const th = themeColors(); ctx.font = "11px system-ui, sans-serif"; ctx.textBaseline = "bottom";
+  if(P.ind.orb){
+    const col = IND.find(x=>x.id==="orb").color, lastT = shown.length ? shown[shown.length-1].t + TFS[R.tf] : 0;
+    openingRanges(shown, TFS[R.tf]).forEach(o=>{
+      const x1 = timeToX(o.t1), x2 = timeToX(Math.min(o.t2, lastT)), y1 = yOf(o.h), y2 = yOf(o.l);
+      if(x1==null || x2==null || y1==null || y2==null) return;
+      ctx.fillStyle = col+"22"; ctx.fillRect(x1, y1, x2-x1, y2-y1); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash([4,3]); ctx.strokeRect(x1, y1, x2-x1, y2-y1); ctx.setLineDash([]);
+      ctx.fillStyle = col; ctx.fillText("NY open range", x1+3, y1-2);
+    });
+  }
+  const all = drawings().slice(); if(pending && hoverPt) all.push(Object.assign({}, pending, {p:[pending.p[0], hoverPt], preview:true}));
+  all.forEach(d=>paintDrawing(ctx, d, plotW, th));
+  ctx.restore();
+}
+function paintDrawing(ctx, d, plotW, th){
+  const col = d.type==="fib" ? "#0c8599" : th.accent;
+  const a = d.p[0], b = d.p[1] || d.p[0];
+  const x1 = timeToX(a.t), y1 = yOf(a.price), x2 = timeToX(b.t), y2 = yOf(b.price);
+  if(y1==null) return;
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.5; ctx.setLineDash(d.preview ? [5,4] : []);
+  if(d.type==="hline"){
+    ctx.beginPath(); ctx.moveTo(0, y1); ctx.lineTo(plotW, y1); ctx.stroke();
+    ctx.fillText(fmtP(a.price), 4, y1-2);
+  } else if(d.type==="trend"){
+    if(x1==null || x2==null || y2==null) return;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    [[x1,y1],[x2,y2]].forEach(([x,y])=>{ ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI*2); ctx.fill(); });
+  } else if(d.type==="box"){
+    if(x1==null || x2==null || y2==null) return;
+    ctx.globalAlpha = 0.12; ctx.fillRect(Math.min(x1,x2), Math.min(y1,y2), Math.abs(x2-x1), Math.abs(y2-y1)); ctx.globalAlpha = 1;
+    ctx.strokeRect(Math.min(x1,x2), Math.min(y1,y2), Math.abs(x2-x1), Math.abs(y2-y1));
+    ctx.fillText(fmtP(Math.max(a.price,b.price)), Math.min(x1,x2)+3, Math.min(y1,y2)-2);
+    ctx.textBaseline = "top"; ctx.fillText(fmtP(Math.min(a.price,b.price)), Math.min(x1,x2)+3, Math.max(y1,y2)+2); ctx.textBaseline = "bottom";
+  } else if(d.type==="fib"){
+    if(x1==null || x2==null || y2==null) return;
+    const left = Math.min(x1,x2), lx = Math.max(left, 0) + 3;
+    FIBS.forEach(f=>{ const price = b.price + (a.price - b.price)*f, y = yOf(price); if(y==null) return;
+      ctx.globalAlpha = (f===0.5||f===0.618) ? 1 : 0.7; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(plotW, y); ctx.stroke();
+      ctx.fillText(`${f} (${fmtP(price)})`, lx, y-2); });
+    ctx.globalAlpha = 0.5; ctx.setLineDash([3,3]); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  ctx.setLineDash([]);
+}
+function fibLevels(d){ const a = d.p[0], b = d.p[1]; return FIBS.map(f=>({f, price: b.price + (a.price-b.price)*f})); }
+function hitTest(x, y){
+  const list = drawings(); let best = -1, bestD = 10;
+  const segD = (px,py,ax,ay,bx,by) => { const dx=bx-ax, dy=by-ay, L=dx*dx+dy*dy; let t = L ? ((px-ax)*dx+(py-ay)*dy)/L : 0; t = Math.max(0,Math.min(1,t)); return Math.hypot(px-(ax+t*dx), py-(ay+t*dy)); };
+  list.forEach((d,i)=>{
+    const a = d.p[0], b = d.p[1]||a, x1 = timeToX(a.t), y1 = yOf(a.price), x2 = timeToX(b.t), y2 = yOf(b.price);
+    let dist = 99;
+    if(d.type==="hline" && y1!=null) dist = Math.abs(y - y1);
+    else if(d.type==="trend" && x1!=null && x2!=null) dist = segD(x,y,x1,y1,x2,y2);
+    else if(d.type==="box" && x1!=null && x2!=null){ const inX = x>=Math.min(x1,x2)-6 && x<=Math.max(x1,x2)+6, inY = y>=Math.min(y1,y2)-6 && y<=Math.max(y1,y2)+6; if(inX && inY) dist = 0; }
+    else if(d.type==="fib" && x1!=null){ if(x >= Math.min(x1,x2)-6) fibLevels(d).forEach(l=>{ const yy = yOf(l.price); if(yy!=null) dist = Math.min(dist, Math.abs(y-yy)); }); }
+    if(dist < bestD){ bestD = dist; best = i; }
+  });
+  return best;
+}
+function setTool(t){
+  tool = t; pending = null; hoverPt = null;
+  document.querySelectorAll("#pr_tools button").forEach(b=>b.classList.toggle("on", b.dataset.tool===t));
+  cv().classList.toggle("active", !!t);
+  const hints = {trend:"Trend line: click (or tap) the first point, then the second.", hline:"Level: click the price you want to mark.", box:"Box: click one corner, then the opposite corner.", fib:"Fib: click where the move started (the swing low for an up-move), then where it ended (the swing high).", erase:"Eraser: click a drawing to delete it.", "pick:entry":"Click the chart at your entry price.", "pick:stop":"Click the chart at your stop-loss price.", "pick:target":"Click the chart at your take-profit price."};
+  $("pr_hint").textContent = hints[t] || "Drag to move the chart, pinch or scroll to zoom. Future candles are never loaded into the chart, so you cannot peek.";
+}
+function evPt(e){ const r = cv().getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; const t = xToTime(x), price = pOf(y); return (t==null || price==null) ? null : {t:Math.round(t), price:+price, x, y}; }
+let downAt = null;
+function onDown(e){
+  if(!tool) return; e.preventDefault();
+  const p = evPt(e); if(!p) return;
+  if(tool==="erase"){ const i = hitTest(p.x, p.y); if(i>=0){ drawings().splice(i,1); saveP(); } return; }
+  if(tool.startsWith("pick:")){ const f = tool.slice(5); $("pr_"+f).value = rnd(p.price, decimalsFor(p.price)); if(f==="entry") $("pr_etype").value = "price"; syncEntryField(); updateCalc(); setTool(""); return; }
+  if(tool==="hline"){ drawings().push({type:"hline", p:[{t:p.t, price:p.price}]}); saveP(); setTool(""); return; }
+  if(!pending){ pending = {type:tool, p:[{t:p.t, price:p.price}]}; hoverPt = {t:p.t, price:p.price}; downAt = {x:p.x, y:p.y}; try{ cv().setPointerCapture(e.pointerId); }catch(err){} return; }
+  finishDrawing(p);
+}
+function onMove(e){ if(!tool || !pending) return; const p = evPt(e); if(p) hoverPt = {t:p.t, price:p.price}; }
+function onUp(e){ if(!tool || !pending || !downAt) return; const p = evPt(e); if(p && Math.hypot(p.x-downAt.x, p.y-downAt.y) > 12) finishDrawing(p); downAt = null; }
+function finishDrawing(p){ pending.p[1] = {t:p.t, price:p.price}; drawings().push({type:pending.type, p:pending.p}); saveP(); setTool(""); }
+
+/* ---------- loading and stepping ---------- */
+async function startReplay(market, pair, tf, T0, Tcur, active){
+  stopPlay();
+  setMsg("pr_status", "Loading Gate.io history...");
+  try{
+    await loadLWC();
+    const iv = TFS[tf];
+    if(T0 < earliest(tf) + 250*iv) throw new Error(`Gate.io only keeps about ${Math.round(MAX_BACK*iv/86400)} days of ${TF_NAME[tf]} candles. Pick a start after ${mnlText(earliest(tf)+260*iv).slice(4,14)}, or use a bigger timeframe.`);
+    if(T0 > nowS() - 20*iv) throw new Error("Pick a start date further in the past, so there are candles left to replay.");
+    const T = Tcur || T0;
+    R = {market, pair, tf, T0, T, active: active || null}; $("pr_tf0").value = tf;
+    await ensure(market, pair, tf, T - 400*iv, T + 600*iv);
+    recompute();
+    if(shown.length < 30) throw new Error("Not enough history before that date for this pair. Try a later start date.");
+    $("pr_chartCard").classList.remove("hidden"); $("pr_panels").classList.remove("hidden");
+    document.querySelectorAll("#pr_tfs button").forEach(b=>b.classList.toggle("on", b.dataset.tf===tf));
+    buildChart(); scrollToEnd();
+    syncTradeForm(); renderActive(); persistSession();
+    setMsg("pr_status", `Replaying ${esc(pair)} (${market}) from ${esc(mnlText(T0))} Manila. Press <b>Next ▸</b> (or the right arrow key) to reveal one candle at a time.`);
+    $("pr_resume").classList.add("hidden");
+  }catch(e){
+    setMsg("pr_status", esc(e.message||e), "bad");
+  }
+}
+async function switchTf(tf){
+  if(!R || tf===R.tf) return;
+  stopPlay();
+  const iv = TFS[tf];
+  if(R.T - 300*iv < earliest(tf)){ setMsg("pr_status", `Gate.io doesn't keep ${TF_NAME[tf]} candles that far back. Use a bigger timeframe for this date.`, "warn"); return; }
+  setMsg("pr_status", "Loading "+TF_NAME[tf]+" candles...");
+  try{
+    await ensure(R.market, R.pair, tf, R.T - 400*iv, R.T + 300*iv);
+    R.tf = tf; recompute(); $("pr_tf0").value = tf;
+    document.querySelectorAll("#pr_tfs button").forEach(b=>b.classList.toggle("on", b.dataset.tf===tf));
+    hoverIdx = null; setAllData(); scrollToEnd(); persistSession();
+    setMsg("pr_status", `Now on the ${TF_NAME[tf]} chart. Each step reveals one ${tf} candle.`);
+  }catch(e){ setMsg("pr_status", esc(e.message||e), "bad"); }
+}
+async function step(count=1){
+  if(!R || stepping) return;
+  stepping = true;
+  try{
+    const iv = TFS[R.tf];
+    const before = shown.length;
+    for(let k=0;k<count;k++){
+      let cs = series(), n = revealedCount(cs, iv, R.T);
+      if(n >= cs.length){
+        if(R.T + iv > nowS()){ stopPlay(); setMsg("pr_status", "You've reached the present. This replay is finished: start a new one with a different date.", "warn"); break; }
+        await ensure(R.market, R.pair, R.tf, R.T, R.T + 600*iv); cs = series(); n = revealedCount(cs, iv, R.T);
+        if(n >= cs.length){ stopPlay(); setMsg("pr_status", "No more candles from Gate.io after this point.", "warn"); break; }
+      }
+      const c = cs[n];
+      if(c.t + iv > nowS()){ stopPlay(); setMsg("pr_status", "You've reached the present. This replay is finished.", "warn"); break; }
+      R.T = c.t + iv;
+      processCandle(c);
+      if(cs.length - n < 120) ensure(R.market, R.pair, R.tf, R.T, R.T + 600*iv).catch(()=>{}); // load ahead quietly
+    }
+    recompute();
+    if(shown.length >= before && before > 0) appendData(before); else setAllData();
+    persistSession();
+  } finally { stepping = false; }
+}
+function stopPlay(){ if(playing){ clearInterval(playing); playing = null; } const b = $("pr_play"); if(b) b.textContent = "Play"; }
+function togglePlay(){ if(playing){ stopPlay(); return; } if(!R) return; $("pr_play").textContent = "Pause"; playing = setInterval(()=>{ if(!stepping) step(1); }, +$("pr_speed").value); }
+
+/* ---------- paper trades ---------- */
+function isFut(){ return R && R.market==="futures"; }
+function feeRate(){ return (isFut() ? state.settings.ffee : state.settings.fee)/100; }
+function formVals(){ return {side: isFut() ? $("pr_side").value : "Long", setup:$("pr_setup").value, etype:$("pr_etype").value, entry:parseFloat($("pr_entry").value), stop:parseFloat($("pr_stop").value), target:parseFloat($("pr_target").value), risk:parseFloat($("pr_risk").value), lev:Math.max(1, Math.min(isFut()?state.settings.maxlev:1, parseFloat($("pr_lev").value)||1)), reason:$("pr_reason").value.trim()}; }
+function sizeFor(entry, stop, riskPct, lev){
+  const fee = feeRate(), bal = state.settings.bal, riskUSDT = bal*riskPct/100;
+  const perUnit = Math.abs(entry-stop) + entry*fee + stop*fee; if(!(perUnit>0)) return null;
+  let qty = riskUSDT/perUnit, size = qty*entry, capped = false;
+  const cap = bal*lev; if(size > cap){ size = cap; qty = size/entry; capped = true; }
+  return {qty, size, riskUSDT: qty*perUnit, capped, margin: size/lev};
+}
+function lastClose(){ return shown.length ? shown[shown.length-1].c : null; }
+function validate(f){
+  const ref = f.etype==="market" ? lastClose() : f.entry;
+  if(!ref || !(ref>0)) return {err:"Enter your entry price."};
+  if(!(f.stop>0)) return {err:"Enter a stop-loss price. Every paper trade needs one, just like a real trade."};
+  if(!(f.target>0)) return {err:"Enter a take-profit price."};
+  if(!(f.risk>0 && f.risk<=5)) return {err:"Risk should be between 0.1% and 5% (RILO's default is 1%)."};
+  const long = f.side==="Long";
+  if(long && !(f.stop < ref && f.target > ref)) return {err:"For a long, the stop goes below the entry and the target above it."};
+  if(!long && !(f.stop > ref && f.target < ref)) return {err:"For a short, the stop goes above the entry and the target below it."};
+  const sz = sizeFor(ref, f.stop, f.risk, f.lev); if(!sz) return {err:"Check your prices."};
+  const rr = Math.abs(f.target-ref)/Math.abs(ref-f.stop);
+  return {ref, sz, rr};
+}
+function updateCalc(){
+  if(!R) return;
+  renderPriceLines();
+  if(R.active) return;
+  const f = formVals(), v = validate(f);
+  if(v.err){ $("pr_calc").innerHTML = (f.stop||f.target) ? `<span class="warn">${esc(v.err)}</span>` : "Set a stop and a target (type them, or press Pick and click the chart)."; return; }
+  const win = v.sz.qty*Math.abs(f.target - v.ref) - v.sz.size*feeRate() - v.sz.qty*f.target*feeRate();
+  $("pr_calc").innerHTML = `Position ${fmt2(v.sz.size)} USDT (${php(v.sz.size)})${isFut()?`, margin ${fmt2(v.sz.margin)} USDT at ${f.lev}x`:""}. If the stop hits you lose about <b class="bad">${fmt2(v.sz.riskUSDT)} USDT (${php(v.sz.riskUSDT)})</b>; at the target you make about <b class="good">${fmt2(win)} USDT (${php(win)})</b>. Reward to risk <b class="${v.rr>=1.5?"good":"warn"}">${v.rr.toFixed(2)}R</b>${v.rr<1.5?" (RILO's rules want at least 1.5R)":""}.${v.sz.capped?" <span class=\"warn\">Size capped by your balance and leverage.</span>":""}${f.etype==="market"?` Entry is estimated from the last close (${fmtP(v.ref)}); it fills at the next candle's open.`:""}`;
+}
+function syncEntryField(){ $("pr_entryL").classList.toggle("hidden", $("pr_etype").value!=="price"); }
+function syncTradeForm(){
+  const fut = isFut();
+  $("pr_side").disabled = !fut; if(!fut) $("pr_side").value = "Long";
+  $("pr_levL").classList.toggle("hidden", !fut);
+  if(!$("pr_risk").value) $("pr_risk").value = state.settings.risk;
+  syncEntryField(); updateCalc();
+}
+function placeTrade(){
+  if(!R) return;
+  if(R.active){ setMsg("pr_tmsg", "Finish or cancel the current paper trade first.", "warn"); return; }
+  const f = formVals(), v = validate(f);
+  if(v.err){ setMsg("pr_tmsg", esc(v.err), "bad"); return; }
+  let kind = "market";
+  if(f.etype==="price"){ const lc = lastClose(); kind = f.side==="Long" ? (f.entry <= lc ? "limit" : "stop") : (f.entry >= lc ? "limit" : "stop"); }
+  R.active = {id: "p"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), status:"pending", kind, side:f.side, setup:f.setup, entry: f.etype==="price" ? f.entry : null, stop:f.stop, target:f.target, risk:f.risk, lev:f.lev, reason:f.reason, placedT:R.T, tf:R.tf};
+  persistSession(); renderActive(); renderPriceLines();
+  setMsg("pr_tmsg", "");
+}
+function fill(A, price, c){
+  const sz = sizeFor(price, A.stop, A.risk, A.lev);
+  Object.assign(A, {status:"open", fillPrice:price, fillT:c.t, qty:sz.qty, size:sz.size, riskUSDT:sz.riskUSDT});
+}
+function processCandle(c){
+  const A = R.active; if(!A) return;
+  const long = A.side==="Long";
+  if(A.status==="pending"){
+    let px = null;
+    if(A.kind==="market") px = c.o;
+    else if(A.kind==="limit"){ if(long && c.l <= A.entry) px = Math.min(c.o, A.entry); if(!long && c.h >= A.entry) px = Math.max(c.o, A.entry); }
+    else { if(long && c.h >= A.entry) px = Math.max(c.o, A.entry); if(!long && c.l <= A.entry) px = Math.min(c.o, A.entry); }
+    if(px==null) return;
+    fill(A, px, c);
+  }
+  if(A.status==="open"){
+    const hitS = long ? c.l <= A.stop : c.h >= A.stop, hitT = long ? c.h >= A.target : c.l <= A.target;
+    if(hitS) closeTrade(long ? Math.min(c.o, A.stop) : Math.max(c.o, A.stop), "Hit stop", c, hitT);
+    else if(hitT) closeTrade(long ? Math.max(c.o, A.target) : Math.min(c.o, A.target), "Hit target", c, false);
+  }
+}
+function closeTrade(exit, how, c, both){
+  const A = R.active, dir = A.side==="Long" ? 1 : -1, fee = feeRate();
+  const pnl = dir*A.qty*(exit - A.fillPrice) - A.qty*A.fillPrice*fee - A.qty*exit*fee;
+  const rec = {id:A.id, paper:true, pair:R.pair, market: isFut() ? "Futures" : "Spot", side:A.side, setup:A.setup, tf:A.tf, entry:rnd(A.fillPrice, 10), stop:A.stop, target:A.target,
+    size:rnd(A.size, 4), lev:A.lev, exit:rnd(exit, 10), how, pnl:rnd(pnl, 4), r: A.riskUSDT>0 ? rnd(pnl/A.riskUSDT, 3) : null, riskUSDT:rnd(A.riskUSDT, 4),
+    openedAt:A.fillT*1000, closedAt:(c.t + TFS[R.tf])*1000, replayStart:R.T0*1000, reason:A.reason||"", lesson:"", bothHit:!!both, savedAt:Date.now()};
+  state.paper.push(rec); saveState();
+  R.active = null; R.lastClosed = rec.id; persistSession();
+  ["pr_entry","pr_stop","pr_target","pr_reason"].forEach(id=>$(id).value=""); $("pr_etype").value = "market"; syncEntryField();
+  renderActive(); renderPaper(); renderMarkers(); renderPriceLines();
+  stopPlay();
+}
+function renderActive(){
+  const A = R && R.active, box = $("pr_active");
+  $("pr_tradeForm").classList.toggle("hidden", !!A || !!(R && R.lastClosed));
+  box.classList.toggle("hidden", !A && !(R && R.lastClosed));
+  if(!A){
+    const last = R && R.lastClosed && state.paper.find(p=>p.id===R.lastClosed);
+    if(!last){ box.innerHTML = ""; box.classList.add("hidden"); return; }
+    box.innerHTML = `<p><b class="${last.pnl>=0?"good":"bad"}">${esc(last.how)}: ${last.r!=null?(last.r>=0?"+":"")+last.r.toFixed(2)+"R":""}, ${last.pnl>=0?"+":""}${fmt2(last.pnl)} USDT (${phpS(last.pnl)})</b></p>
+      ${last.bothHit?'<p class="note warn">The stop and the target were both inside one candle, so RILO counted the stop to be safe. Use a smaller timeframe to see which came first.</p>':""}
+      <label>What did I learn?<textarea id="pr_lesson" placeholder="Did I follow my plan? What would I do differently?">${esc(last.lesson||"")}</textarea></label>
+      <div class="row" style="margin-top:8px"><button class="btn" id="pr_saveLesson">Save note</button><button class="btn ghost" id="pr_newTrade">New paper trade</button></div>`;
+    $("pr_saveLesson").onclick = ()=>{ last.lesson = $("pr_lesson").value.trim(); saveState(); renderPaper(); $("pr_saveLesson").textContent = "Saved"; };
+    $("pr_newTrade").onclick = ()=>{ R.lastClosed = null; ["pr_entry","pr_stop","pr_target","pr_reason"].forEach(id=>$(id).value=""); renderActive(); updateCalc(); };
+    return;
+  }
+  const open = A.status==="open", lc = lastClose();
+  let live = "";
+  if(open && lc){ const dir = A.side==="Long"?1:-1, fee = feeRate(), pnl = dir*A.qty*(lc-A.fillPrice) - A.qty*A.fillPrice*fee - A.qty*lc*fee; live = `<div><span>Now (last close)</span><b class="${pnl>=0?"good":"bad"}">${pnl>=0?"+":""}${fmt2(pnl)} USDT · ${(pnl/A.riskUSDT>=0?"+":"")+(pnl/A.riskUSDT).toFixed(2)}R</b></div>`; }
+  const how = A.kind==="market" ? "at the next candle's open" : A.kind==="limit" ? `when price comes back to ${fmtP(A.entry)} (limit)` : `when price breaks through ${fmtP(A.entry)} (stop entry)`;
+  box.innerHTML = `<p><span class="pill ${open?"good":"warn"}">${open?"Open":"Waiting to fill"}</span> <b>${esc(A.side)}</b> · ${esc(A.setup)}</p>
+    <div class="lv"><div><span>Entry</span>${open?fmtP(A.fillPrice):esc(how)}</div><div><span>Size</span>${open?fmt2(A.size)+" USDT":"set when it fills"}</div>
+      <div><span>Stop</span><input type="number" step="any" id="pr_aStop" value="${A.stop}" style="width:100%"></div><div><span>Target</span><input type="number" step="any" id="pr_aTarget" value="${A.target}" style="width:100%"></div>${live}</div>
+    <div class="row">${open?'<button class="btn ghost" id="pr_be">Stop to break-even</button><button class="btn danger" id="pr_closeNow">Close at last price</button>':'<button class="btn danger" id="pr_cancel">Cancel order</button>'}<span id="pr_amsg2" class="note"></span></div>
+    <p class="note">Press Next ▸ to see how it plays out. The stop and target are checked on every new candle.</p>`;
+  const upd = ()=>{ const s = parseFloat($("pr_aStop").value), t = parseFloat($("pr_aTarget").value); const ref = open ? A.fillPrice : (A.entry || lastClose()); const long = A.side==="Long";
+    if(!(s>0 && t>0) || (long ? !(t>ref) : !(t<ref))){ $("pr_amsg2").textContent = "Target must stay on the profit side."; return; }
+    if(!open && (long ? !(s<ref) : !(s>ref))){ $("pr_amsg2").textContent = "Stop must stay on the loss side of the entry."; return; }
+    A.stop = s; A.target = t; $("pr_amsg2").textContent = "Updated."; persistSession(); renderPriceLines(); };
+  $("pr_aStop").onchange = upd; $("pr_aTarget").onchange = upd;
+  if(open){
+    $("pr_be").onclick = ()=>{ $("pr_aStop").value = A.fillPrice; A.stop = A.fillPrice; persistSession(); renderPriceLines(); $("pr_amsg2").textContent = "Stop moved to your entry."; };
+    $("pr_closeNow").onclick = ()=>{ const c = shown[shown.length-1]; closeTrade(c.c, "Closed early", c, false); };
+  } else $("pr_cancel").onclick = ()=>{ R.active = null; persistSession(); renderActive(); renderPriceLines(); updateCalc(); };
+}
+function renderPaper(){
+  const list = (state.paper||[]).slice().sort((a,b)=>(b.savedAt||0)-(a.savedAt||0));
+  const done = list.filter(p=>p.pnl!=null), wins = done.filter(p=>p.pnl>0), rs = done.filter(p=>p.r!=null).map(p=>p.r);
+  const avgR = rs.length ? rs.reduce((s,x)=>s+x,0)/rs.length : null, totR = rs.reduce((s,x)=>s+x,0);
+  $("pr_stats").innerHTML = `<div class="stat"><div class="k">Paper trades</div><div class="v">${done.length}</div></div>
+    <div class="stat"><div class="k">Win rate</div><div class="v">${done.length?Math.round(wins.length/done.length*100)+"%":"-"}</div></div>
+    <div class="stat"><div class="k">Average result</div><div class="v ${avgR>0?"good":avgR<0?"bad":""}">${avgR==null?"-":(avgR>=0?"+":"")+avgR.toFixed(2)+"R"}</div></div>
+    <div class="stat"><div class="k">Total</div><div class="v ${totR>0?"good":totR<0?"bad":""}">${rs.length?(totR>=0?"+":"")+totR.toFixed(1)+"R":"-"}</div></div>`;
+  const by = {}; done.forEach(p=>{ const g = by[p.setup] || (by[p.setup] = {n:0, w:0, r:0}); g.n++; if(p.pnl>0) g.w++; g.r += p.r||0; });
+  const rows = Object.entries(by).sort((a,b)=>b[1].n-a[1].n);
+  $("pr_bySetup").innerHTML = rows.length ? `<tr><th>Setup</th><th>Trades</th><th>Win rate</th><th>Average</th></tr>` + rows.map(([k,g])=>`<tr><td>${esc(k)}</td><td>${g.n}</td><td>${Math.round(g.w/g.n*100)}%</td><td class="${g.r>=0?"good":"bad"}">${(g.r/g.n>=0?"+":"")+(g.r/g.n).toFixed(2)}R</td></tr>`).join("") + (done.length<20?`<tr><td colspan="4" class="note">After about 20 trades per setup, these numbers start to mean something.</td></tr>`:"") : "";
+  $("pr_table").innerHTML = list.length ? `<tr><th>Chart date</th><th>Pair</th><th>Chart</th><th>Setup</th><th>Side</th><th>Entry</th><th>Exit</th><th>How it ended</th><th>Result</th><th></th></tr>` + list.slice(0,60).map(p=>`<tr><td>${esc(mnlText(p.openedAt/1000).slice(4,14))}</td><td>${esc(p.pair)}</td><td>${esc(p.tf||"")}</td><td>${esc(p.setup||"")}</td><td>${esc(p.side)}</td><td>${fmtP(p.entry)}</td><td>${fmtP(p.exit)}</td><td>${esc(p.how||"")}${p.lesson?`<br><span class="note">${esc(p.lesson.slice(0,80))}</span>`:""}</td><td class="${p.pnl>=0?"good":"bad"}">${p.r!=null?(p.r>=0?"+":"")+p.r.toFixed(2)+"R":""} · ${p.pnl>=0?"+":""}${fmt2(p.pnl)} USDT</td><td><button class="btn danger small" data-pdel="${esc(p.id)}">Delete</button></td></tr>`).join("") : `<tr><td class="note">No paper trades yet. Start a replay above and place your first one.</td></tr>`;
+  $("pr_table").querySelectorAll("[data-pdel]").forEach(b=> b.onclick = ()=>{ if(!confirm("Delete this paper trade?")) return; state.paper = state.paper.filter(x=>x.id!==b.dataset.pdel); saveState(); renderPaper(); if(chart) renderMarkers(); });
+}
+
+/* ---------- Ask Claude: copy the chart as text ---------- */
+function trendWord(e50, e200, close){ if(e50==null || e200==null) return "not enough history for EMA 200"; if(e50>e200 && close>e50) return "uptrend (EMA 50 above EMA 200, price above both)"; if(e50<e200 && close<e50) return "downtrend (EMA 50 below EMA 200, price below both)"; return "mixed (no clear trend)"; }
+function candleTable(cs, n){ return cs.slice(-n).map(c=>`${mnlText(c.t).slice(4)} | ${fmtP(c.o)} | ${fmtP(c.h)} | ${fmtP(c.l)} | ${fmtP(c.c)} | ${Math.round(c.v||0)}`).join("\n"); }
+async function buildBriefing(){
+  const iv = TFS[R.tf], cs = shown, i = cs.length-1, c = cs[i];
+  const L = [];
+  L.push(COACH_INSTR, "");
+  L.push("## Chart");
+  L.push(`Pair: ${R.pair} on Gate.io ${R.market} (${categoryOf(R.pair)}). Timeframe: ${TF_NAME[R.tf]} (${R.tf}).`);
+  L.push(`Replay point (the last closed candle): ${mnlText(R.T)} Manila time (UTC+8), which is ${nyText(R.T)}.`);
+  L.push(`My balance: ${fmt2(state.settings.bal)} USDT (${php(state.settings.bal)}). Risk per trade: ${state.settings.risk}%.`);
+  L.push("", `## Indicators on the last ${R.tf} candle`);
+  const v = (a) => a[i]==null ? "n/a" : fmtP(a[i]);
+  L.push(`Close ${fmtP(c.c)}. EMA 9 ${v(calc.ema9)}, EMA 20 ${v(calc.ema20)}, EMA 50 ${v(calc.ema50)}, EMA 200 ${v(calc.ema200)}. VWAP ${v(calc.vwap)} (resets ${["stocks","indices"].includes(categoryOf(R.pair))?"at the New York open":"at 00:00 UTC"}).`);
+  L.push(`RSI 14 ${calc.rsi[i]==null?"n/a":calc.rsi[i].toFixed(1)}. ATR 14 ${v(calc.atr)}. Bollinger 20,2: ${calc.bb.up[i]==null?"n/a":fmtP(calc.bb.dn[i])+" to "+fmtP(calc.bb.up[i])}.`);
+  L.push(`Trend on this timeframe: ${trendWord(calc.ema50[i], calc.ema200[i], c.c)}.`);
+  const look = cs.slice(-50); const hh = look.reduce((a,b)=>b.h>a.h?b:a), ll = look.reduce((a,b)=>b.l<a.l?b:a);
+  L.push(`Last 50 candles: highest high ${fmtP(hh.h)} at ${mnlText(hh.t).slice(4)}, lowest low ${fmtP(ll.l)} at ${mnlText(ll.t).slice(4)}.`);
+  if(iv < 14400){
+    try{
+      const iv4 = 14400; await ensure(R.market, R.pair, "4h", R.T - 260*iv4, R.T);
+      const c4all = series("4h"), n4 = revealedCount(c4all, iv4, R.T), c4 = c4all.slice(0, n4);
+      if(c4.length > 20){ const cl = c4.map(x=>x.c), e50 = ema(cl,50), e200 = ema(cl,200), r4 = rsi(cl,14), j = c4.length-1;
+        L.push("", "## 4-hour context (the big trend)");
+        L.push(`4H close ${fmtP(cl[j])}, EMA 50 ${e50[j]==null?"n/a":fmtP(e50[j])}, EMA 200 ${e200[j]==null?"n/a":fmtP(e200[j])}, RSI ${r4[j]==null?"n/a":r4[j].toFixed(1)}. 4H trend: ${trendWord(e50[j], e200[j], cl[j])}.`);
+        L.push("Last 12 closed 4H candles (Manila time | open | high | low | close | volume):", candleTable(c4, 12));
+      }
+    }catch(e){}
+  }
+  L.push("", `## Last ${Math.min(60, cs.length)} closed ${R.tf} candles (Manila time | open | high | low | close | volume in USDT)`);
+  L.push(candleTable(cs, 60));
+  const ds = drawings();
+  if(ds.length){
+    L.push("", "## My drawings on the chart");
+    ds.forEach(d=>{
+      const a = d.p[0], b = d.p[1];
+      if(d.type==="hline") L.push(`- Horizontal level at ${fmtP(a.price)}`);
+      else if(d.type==="trend") L.push(`- Trend line from ${fmtP(a.price)} (${mnlText(a.t).slice(4)}) to ${fmtP(b.price)} (${mnlText(b.t).slice(4)})`);
+      else if(d.type==="box") L.push(`- Box/range between ${fmtP(Math.min(a.price,b.price))} and ${fmtP(Math.max(a.price,b.price))}, from ${mnlText(Math.min(a.t,b.t)).slice(4)} to ${mnlText(Math.max(a.t,b.t)).slice(4)}`);
+      else if(d.type==="fib") L.push(`- Fib retracement from ${fmtP(a.price)} to ${fmtP(b.price)}: ` + fibLevels(d).map(l=>`${l.f} = ${fmtP(l.price)}`).join(", "));
+    });
+  }
+  const A = R.active;
+  if(A){
+    L.push("", "## My paper trade");
+    L.push(`${A.side}, setup "${A.setup}". ${A.status==="open" ? `Filled at ${fmtP(A.fillPrice)} on ${mnlText(A.fillT).slice(4)}, size ${fmt2(A.size)} USDT${A.lev>1?` at ${A.lev}x`:""}, risking ${fmt2(A.riskUSDT)} USDT.` : `Order waiting: ${A.kind==="market"?"buy at the next open":A.kind+" entry at "+fmtP(A.entry)}.`} Stop ${fmtP(A.stop)}, target ${fmtP(A.target)}.`);
+    if(A.reason) L.push(`Why I took it: ${A.reason}`);
+  } else {
+    const f = formVals();
+    if(f.stop>0 || f.target>0 || f.reason) L.push("", "## Trade I'm considering", `${f.side}, setup "${f.setup}", entry ${f.etype==="market"?"at the next open (about "+fmtP(lastClose())+")":fmtP(f.entry)}, stop ${isFinite(f.stop)?fmtP(f.stop):"not set"}, target ${isFinite(f.target)?fmtP(f.target):"not set"}.${f.reason?" My reason: "+f.reason:""}`);
+  }
+  const recent = (state.paper||[]).filter(p=>p.replayStart===R.T0*1000 && p.pair===R.pair);
+  if(recent.length){ L.push("", "## Paper trades earlier in this replay"); recent.slice(-5).forEach(p=>L.push(`- ${p.side} ${p.setup}: entry ${fmtP(p.entry)}, exit ${fmtP(p.exit)} (${p.how}), ${p.r!=null?p.r.toFixed(2)+"R":""}`)); }
+  const q = $("pr_q").value.trim();
+  L.push("", "## My question", q || "What do you see on this chart right now? Is there a setup worth taking by my rules, or should I wait? Ask me what I see first.");
+  return L.join("\n");
+}
+async function copyText(text, msgId, boxId){
+  try{ await navigator.clipboard.writeText(text); return true; }
+  catch(e){ const box = $(boxId); if(box){ box.value = text; box.classList.remove("hidden"); box.focus(); box.select(); } return false; }
+}
+async function askClaude(){
+  if(!R || !shown.length) return;
+  setMsg("pr_amsg", "Preparing...");
+  const text = await buildBriefing();
+  $("pr_abox").classList.add("hidden");
+  const ok = await copyText(text, "pr_amsg", "pr_abox");
+  setMsg("pr_amsg", ok ? `Copied (${text.length.toLocaleString()} characters). Now press <b>Open Claude</b>, paste it into a new chat and send. For follow-ups after more candles, press Copy for Claude again and paste it into the same chat.` : "Your browser blocked copying. Select all the text below and copy it (Ctrl+C, or long-press on a phone).", ok ? "good" : "warn");
+}
+async function copyPicture(){
+  if(!chart) return;
+  try{
+    const shot = chart.takeScreenshot(true, false), w = $("pr_wrap").clientWidth, scale = shot.width / w;
+    const ctx = shot.getContext("2d"); paintLayer(ctx, scale);
+    const blob = await new Promise(r=>shot.toBlob(r, "image/png"));
+    try{ await navigator.clipboard.write([new ClipboardItem({"image/png": blob})]); setMsg("pr_amsg", "Chart picture copied. Paste it into your Claude chat together with the text.", "good"); }
+    catch(e){ download(`RILO-${R.pair}-${R.tf}.png`, blob, "image/png"); setMsg("pr_amsg", "Your browser can't copy pictures, so RILO downloaded it instead. Attach the file in your Claude chat.", "warn"); }
+  }catch(e){ setMsg("pr_amsg", "Couldn't make the picture: "+esc(e.message||e), "bad"); }
+}
+
+/* ---------- wiring ---------- */
+function fillPairs(){
+  const m = $("pr_market").value;
+  Promise.all(["crypto","metals","stocks","indices","forex","energy"].map(c=>topPairs(c==="crypto"?200:30, m, c).catch(()=>[]))).then(l=>l.flat())
+    .then(ps=>{ $("pr_pairlist").innerHTML = ps.map(p=>`<option value="${esc(p)}">`).join(""); }).catch(()=>{});
+}
+function currentTfChoice(){ return $("pr_tf0").value || "1h"; }
+function readStart(){ const pair = $("pr_pair").value.trim().toUpperCase().replace(/[\/\- ]/g,"_"); $("pr_pair").value = pair; return {market:$("pr_market").value, pair, T0: fromMnlInput($("pr_start").value)}; }
+let wired = false;
+function wire(){
+  if(wired) return; wired = true;
+  const def = nowS() - 30*86400; const d = mnlParts(def); $("pr_start").value = `${d.y}-${String(d.m).padStart(2,"0")}-${String(d.d).padStart(2,"0")}T21:00`;
+  if(P.last){ $("pr_market").value = P.last.market || "spot"; $("pr_pair").value = P.last.pair || "BTC_USDT"; if(P.last.tf) $("pr_tf0").value = P.last.tf; }
+  $("pr_market").onchange = fillPairs;
+  $("pr_load").onclick = ()=>{ const s = readStart(); if(!s.pair){ setMsg("pr_status","Enter a pair, for example BTC_USDT.","bad"); return; } if(s.T0==null){ setMsg("pr_status","Pick a start date and time.","bad"); return; } P.last = {market:s.market, pair:s.pair, tf:currentTfChoice()}; saveP(); startReplay(s.market, s.pair, currentTfChoice(), s.T0); };
+  $("pr_random").onclick = ()=>{ const tf = currentTfChoice(), iv = TFS[tf]; const lo = earliest(tf) + 500*iv, hi = nowS() - 200*iv; const t = Math.floor((lo + Math.random()*(hi-lo))/iv)*iv; $("pr_start").value = mnlInput(t); $("pr_load").click(); };
+  $("pr_resume").onclick = ()=>{ const s = P.session; if(!s) return; $("pr_market").value = s.market; $("pr_pair").value = s.pair; $("pr_start").value = mnlInput(s.T0); startReplay(s.market, s.pair, s.tf, s.T0, s.T, s.active); };
+  document.querySelectorAll("#pr_tfs button").forEach(b=> b.onclick = ()=>switchTf(b.dataset.tf));
+  $("pr_next").onclick = ()=>step(1); $("pr_next10").onclick = ()=>step(10); $("pr_play").onclick = togglePlay;
+  $("pr_speed").onchange = ()=>{ if(playing){ stopPlay(); togglePlay(); } };
+  document.querySelectorAll("#pr_tools button").forEach(b=> b.onclick = ()=>setTool(tool===b.dataset.tool && b.dataset.tool ? "" : b.dataset.tool));
+  $("pr_clearDraw").onclick = ()=>{ if(!R || !drawings().length) return; if(!confirm("Delete all drawings on "+R.pair+"?")) return; P.drawings[dkeyDraw()] = []; saveP(); };
+  $("pr_indBtn").onclick = ()=> $("pr_ind").classList.toggle("hidden");
+  $("pr_ind").innerHTML = IND.map(x=>`<label><input type="checkbox" data-ind="${x.id}" ${P.ind[x.id]?"checked":""}><span class="sw" style="background:${x.color}"></span>${esc(x.label)}</label>`).join("");
+  $("pr_ind").querySelectorAll("input").forEach(inp=> inp.onchange = ()=>{ P.ind[inp.dataset.ind] = inp.checked; saveP(); if(chart){ buildChart(); } if(inp.dataset.ind==="orb" && inp.checked && R && TFS[R.tf]>900) setMsg("pr_status","The NY opening range shows on the 5m and 15m charts.","warn"); });
+  const c = cv(); c.addEventListener("pointerdown", onDown); c.addEventListener("pointermove", onMove); c.addEventListener("pointerup", onUp);
+  document.querySelectorAll("[data-pick]").forEach(b=> b.onclick = (e)=>{ e.preventDefault(); if(!R) return; setTool("pick:"+b.dataset.pick); $("pr_wrap").scrollIntoView({behavior:"smooth", block:"center"}); });
+  ["pr_side","pr_setup","pr_etype","pr_entry","pr_stop","pr_target","pr_risk","pr_lev"].forEach(id=> $(id).addEventListener("input", ()=>{ syncEntryField(); updateCalc(); }));
+  $("pr_place").onclick = placeTrade;
+  $("pr_ask").onclick = askClaude; $("pr_pic").onclick = copyPicture;
+  $("pr_copyInstr").onclick = async ()=>{ const ok = await copyText(COACH_INSTR, "pr_amsg", "pr_abox"); setMsg("pr_amsg", ok ? "Coaching instructions copied. Paste them into your Claude project's instructions." : "Copy the text below.", ok?"good":"warn"); };
+  document.addEventListener("keydown", e=>{
+    if(!visible || !R) return; const tg = e.target && e.target.tagName; if(/INPUT|TEXTAREA|SELECT/.test(tg||"")) return;
+    if(e.key==="ArrowRight"){ e.preventDefault(); step(1); }
+    else if(e.key===" "){ e.preventDefault(); togglePlay(); }
+    else if(e.key==="Escape"){ setTool(""); }
+  });
+  window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").addEventListener && window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", ()=>{ if(chart) buildChart(); });
+  fillPairs();
+}
+window.practiceShow = function(on){
+  visible = !!on;
+  if(!on){ stopPlay(); return; }
+  wire(); renderPaper();
+  if(!R && P.session && P.session.pair) { $("pr_resume").classList.remove("hidden"); $("pr_resume").textContent = `Resume ${P.session.pair} ${P.session.tf} replay (${mnlText(P.session.T).slice(4,14)})`; }
+  loadLWC().then(()=>{ if(!raf) raf = requestAnimationFrame(frame); }).catch(e=> setMsg("pr_status", esc(e.message), "bad"));
+};
+window.renderPaper = renderPaper;
+})();
 </script>
 <script type="text/plain" id="gsCode">/**
  * RILO journal sync (Google Apps Script).
