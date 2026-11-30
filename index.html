@@ -203,6 +203,14 @@ body.pr-float main{padding-bottom:80px}
       <span class="note" id="ssScanMsg"></span>
     </div>
     <p class="note">Hold Ctrl to pick more than one category. The scan uses the market (spot or futures) chosen on the Analyze tab. Results open in the Scan tab.</p>
+    <div id="ntBox" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+      <div class="row"><button class="btn ghost" id="ntBtn">No trade tonight</button><span class="note" id="ntMsg"></span></div>
+      <div id="ntForm" class="row hidden" style="margin-top:8px;align-items:flex-end">
+        <label>Why no trade?<select id="ntReason"><option>No good setups</option><option>News risk</option><option>Tired or stressed</option><option>Other</option></select></label>
+        <label style="flex:1;min-width:180px">Short note (optional)<input id="ntNote" maxlength="200" placeholder="e.g. BTC stuck in a range, nothing at my levels"></label>
+        <button class="btn" id="ntSave">Log it</button><button class="btn ghost" id="ntCancel">Cancel</button>
+      </div>
+    </div>
   </div>
   <div class="card">
     <h2>My habit</h2>
@@ -1221,16 +1229,19 @@ function dayWarnings(date){
   return "";
 }
 function renderJournal(){
-  const rows = state.trades.slice().sort((a,b)=> (b.date||"").localeCompare(a.date||""));
+  const rows = state.trades.map(t=>({d:t.date||"", t})).concat(noTradeNights().map(n=>({d:n.key, n}))).sort((a,b)=> b.d.localeCompare(a.d));
   let h = `<tr><th>Opened</th><th>Pair</th><th>Type</th><th>Setup</th><th>Entry</th><th>Stop</th><th>Exit</th><th>Result</th><th>R</th><th></th></tr>`;
   if(!rows.length) h += `<tr><td colspan="10" class="muted">No trades yet. Use "Log this plan in my journal" from an analysis, or fill in the form above.</td></tr>`;
-  rows.forEach(t=>{ const c = tradeCalc(t);
+  rows.forEach(({t, n})=>{
+    if(n){ h += `<tr><td>${esc(n.key)}</td><td colspan="2"><span class="pill good">No trade</span>${isWeekendKey(n.key)?' <span class="pill">weekend</span>':""}</td><td colspan="6" class="muted">${esc(ntLabel(n))}</td><td><button class="btn danger" data-ntdel="${esc(n.key)}" style="padding:3px 10px">Delete</button></td></tr>`; return; }
+    const c = tradeCalc(t);
     h += `<tr><td>${esc(t.date)}</td><td>${esc(t.pair)}</td><td>${esc(t.market)} ${esc(t.side)}${t.market==="Futures"&&t.lev?" "+esc(t.lev)+"x":""}${t.inSession===true?' <span class="pill good">session</span>':t.inSession===false?' <span class="pill warn">outside</span>':""}${isWeekendTrade(t)?' <span class="pill">weekend</span>':""}</td><td>${esc(t.setup)}</td><td>${fmtP(t.entry)}</td><td>${fmtP(t.stop)}</td><td>${c.open?'<span class="pill">open</span>':fmtP(t.exit)}</td>
     <td class="${c.open?"":c.pnl>=0?"good":"bad"}">${c.open?"-":(c.pnl>=0?"+":"")+fmt2(c.pnl)+" USDT <span class='muted'>("+php(c.pnl)+")</span>"}</td><td>${c.open||c.r==null?"-":c.r.toFixed(2)}</td>
     <td><button class="btn ghost" data-edit="${esc(t.id)}" style="padding:3px 10px">${c.open?"Close / edit":"Edit"}</button> <button class="btn danger" data-del="${esc(t.id)}" style="padding:3px 10px">Delete</button></td></tr>`; });
   $("jTable").innerHTML = h;
   $("jTable").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{ const t = state.trades.find(x=>x.id===b.dataset.edit); if(!t) return;
     editingId = t.id; JF.forEach(f=>{ $("j_"+f).value = t[f]==null?"":t[f]; }); $("jFormTitle").textContent = "Edit trade "+t.pair+" ("+t.date+")"; $("j_msg").textContent=""; window.scrollTo({top:0,behavior:"smooth"}); });
+  $("jTable").querySelectorAll("[data-ntdel]").forEach(b=>b.onclick=()=>{ if(!confirm("Delete this \"No trade\" night from the journal?")) return; const r = state.sessions[b.dataset.ntdel]; if(r) delete r.noTrade; saveState(); renderJournal(); renderStats(); refreshLock(); if(!$("tab-tonight").classList.contains("hidden")) renderTonight(); });
   $("jTable").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ if(!confirm("Delete this trade from the journal?")) return; state.trades = state.trades.filter(x=>x.id!==b.dataset.del); saveState(); renderJournal(); renderStats(); refreshLock(); });
 }
 
@@ -1264,8 +1275,9 @@ function renderStats(){
   const avgDay = days.length ? days.reduce((s,d)=>s+d.ret,0)/days.length : null;
   let peak = S.bal, mdd = 0; days.forEach(d=>{ peak=Math.max(peak,d.end); mdd = Math.min(mdd,(d.end-peak)/peak*100); });
   const bal = S.bal + totalPnl;
-  let cal=null;
-  if(days.length){ cal = Math.round((new Date(today()+"T00:00:00") - new Date(days[0].date+"T00:00:00"))/864e5)+1; }
+  let cal=null; const nts = noTradeNights();
+  const firstDay = [days.length?days[0].date:null, nts.length?nts[0].key:null].filter(Boolean).sort()[0];
+  if(firstDay){ cal = Math.round((new Date(today()+"T00:00:00") - new Date(firstDay+"T00:00:00"))/864e5)+1; }
   const calRet = cal ? (Math.pow(Math.max(bal,0)/S.bal, 1/cal)-1)*100 : null;
   const tile = (k,v,cls="",sub="") => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div>${sub?`<div class="k">${sub}</div>`:""}</div>`;
   $("statTiles").innerHTML =
@@ -1278,10 +1290,12 @@ function renderStats(){
     tile("Average R per trade", rs.length?(rs.reduce((s,x)=>s+x,0)/rs.length).toFixed(2):"-") +
     tile("Profit factor", grossL>0?(grossW/grossL).toFixed(2):wins.length?"∞":"-") +
     tile("Worst drop from a high", mdd?mdd.toFixed(2)+"%":"0%", mdd<-10?"bad":"") +
-    tile("Open trades", state.trades.filter(t=>tradeCalc(t).open).length);
+    tile("Open trades", state.trades.filter(t=>tradeCalc(t).open).length) +
+    tile("No-trade nights logged", nts.length, "", nts.length?"not counted as trades":"");
   let h = `<tr><th>Day</th><th>Trades</th><th>Wins</th><th>Result</th><th>Return</th><th>vs ${S.target}% target</th><th>Balance</th></tr>`;
-  if(!days.length) h += `<tr><td colspan="7" class="muted">No closed trades yet.</td></tr>`;
-  days.slice().reverse().forEach(d=>{ h += `<tr><td>${esc(d.date)}</td><td>${d.n}</td><td>${d.wins}</td><td class="${d.pnl>=0?"good":"bad"}">${(d.pnl>=0?"+":"")+fmt2(d.pnl)} USDT <span class="muted">(${php(d.pnl)})</span></td><td class="${d.ret>=0?"good":"bad"}">${pct(d.ret)}</td><td>${d.hit?'<span class="pill good">hit</span>':`<span class="muted">${(d.ret-S.target).toFixed(2)}%</span>`}${d.ret<=-S.maxloss?' <span class="pill bad">loss limit</span>':""}</td><td>${php(d.end)}</td></tr>`; });
+  if(!days.length && !nts.length) h += `<tr><td colspan="7" class="muted">No closed trades yet.</td></tr>`;
+  const tradeDates = new Set(days.map(d=>d.date));
+  days.map(d=>({k:d.date, d})).concat(nts.filter(n=>!tradeDates.has(n.key)).map(n=>({k:n.key, n}))).sort((a,b)=>b.k.localeCompare(a.k)).forEach(({d, n})=>{ if(n){ h += `<tr><td>${esc(n.key)}</td><td>0</td><td>-</td><td colspan="3"><span class="pill good">No trade</span> <span class="muted">${esc(ntLabel(n))}</span></td><td>-</td></tr>`; return; } h += `<tr><td>${esc(d.date)}</td><td>${d.n}</td><td>${d.wins}</td><td class="${d.pnl>=0?"good":"bad"}">${(d.pnl>=0?"+":"")+fmt2(d.pnl)} USDT <span class="muted">(${php(d.pnl)})</span></td><td class="${d.ret>=0?"good":"bad"}">${pct(d.ret)}</td><td>${d.hit?'<span class="pill good">hit</span>':`<span class="muted">${(d.ret-S.target).toFixed(2)}%</span>`}${d.ret<=-S.maxloss?' <span class="pill bad">loss limit</span>':""}</td><td>${php(d.end)}</td></tr>`; });
   $("dayTable").innerHTML = h;
   renderSessionCompare();
   renderWeekendCompare();
@@ -1369,6 +1383,8 @@ function lockReason(){
   const S = state.settings; if(!S.lockOutside) return null;
   const w = currentWindow();
   if(!w || w.phase!=="open") return `Session closed. Next session starts ${w?tMNL(new Date(w.start), true):"on a weekday"}.`;
+  const nt = state.sessions[w.key] && state.sessions[w.key].noTrade;
+  if(nt) return `You logged "No trade tonight" (${nt.reason}). Undo it on the Tonight tab if you change your mind.`;
   const mt = maxTradesFor(w);
   if(sessionTrades(w).length >= mt) return `You already took ${mt} trade${mt===1?"":"s"} tonight (your ${w.weekend?"weekend ":""}limit).`;
   if(sessionLossPct(w) <= -S.maxloss) return `You hit your ${S.maxloss}% loss limit tonight. Done for today.`;
@@ -1417,10 +1433,13 @@ function habitSessions(){
     const r = followed(k);
     if(w.weekend && r==="missed"){ if(finished) out.push({key:k, r:"rest"}); continue; } // a weekend night off is rest, not a miss
     if(!finished && r!=="ok") continue; // tonight only counts once it's earned
-    out.push({key:k, r});
+    const nt = state.sessions[k] && state.sessions[k].noTrade;
+    out.push(nt && r==="ok" ? {key:k, r, nt} : {key:k, r});
   }
   return out;
 }
+function noTradeNights(){ return Object.entries(state.sessions||{}).filter(([k,r])=>r && r.noTrade).map(([k,r])=>({key:k, ...r.noTrade})).sort((a,b)=>a.key.localeCompare(b.key)); }
+const ntLabel = n => n.reason + (n.note ? ": " + n.note : "");
 function renderTonight(){
   renderCoach();
   const S = state.settings, w = currentWindow(), now = Date.now();
@@ -1449,8 +1468,40 @@ function renderTonight(){
   const ok = hs.filter(h=>h.r==="ok").length;
   const tile = (k,v,cls="") => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
   $("ssStreak").innerHTML = tile("Current streak", `${cur} night${cur===1?"":"s"}`, cur?"good":"") + tile("Best streak", `${best}`) + tile("Nights followed", hs.length?`${ok} of ${hs.length}`:"-");
-  $("ssDots").innerHTML = hsAll.slice(-20).map(h=>`<span title="${h.key}: ${h.r==="ok"?"followed":h.r==="missed"?"missed":h.r==="rest"?"weekend rest night":"rule broken"}" style="display:inline-flex;flex-direction:column;align-items:center;font-size:10px;color:var(--muted)"><span style="width:18px;height:18px;border-radius:50%;background:${h.r==="ok"?"var(--good)":h.r==="missed"?"var(--line)":h.r==="rest"?"transparent;border:2px dashed var(--accent);box-sizing:border-box":"var(--bad)"}"></span>${h.key.slice(5)}</span>`).join("") || `<span class="note">Your nights will show here once you use the checklist.</span>`;
+  $("ssDots").innerHTML = hsAll.slice(-20).map(h=>`<span title="${esc(h.key+": "+(h.nt?"followed, no trade ("+ntLabel(h.nt)+")":h.r==="ok"?"followed":h.r==="missed"?"missed":h.r==="rest"?"weekend rest night":"rule broken"))}" style="display:inline-flex;flex-direction:column;align-items:center;font-size:10px;color:var(--muted)"><span style="width:18px;height:18px;border-radius:50%;background:${h.nt?"transparent;border:5px solid var(--good);box-sizing:border-box":h.r==="ok"?"var(--good)":h.r==="missed"?"var(--line)":h.r==="rest"?"transparent;border:2px dashed var(--accent);box-sizing:border-box":"var(--bad)"}"></span>${h.key.slice(5)}</span>`).join("") || `<span class="note">Your nights will show here once you use the checklist.</span>`;
+  if(hsAll.some(h=>h.nt)) $("ssDots").innerHTML += `<span class="note" style="align-self:center">Ring = followed with no trade.</span>`;
+  renderNoTrade(w, rec);
 }
+function renderNoTrade(w, rec){
+  const btn = $("ntBtn"), msg = $("ntMsg"), form = $("ntForm");
+  const nt = rec && rec.noTrade;
+  if(nt){
+    form.classList.add("hidden"); btn.textContent = "Undo no trade"; btn.disabled = false;
+    msg.innerHTML = `<span class="good">Logged: no trade tonight (${esc(ntLabel(nt))}).</span> It is in your Journal and counts as a followed night. Plan buttons stay locked tonight unless you undo it.`;
+    return;
+  }
+  btn.textContent = "No trade tonight";
+  const n = rec ? sessionTrades(w).length : 0;
+  const ready = rec && (checklistDone(rec) || /tired|Stressed|Excited/.test(rec.mood||""));
+  btn.disabled = !ready || n > 0;
+  if(btn.disabled) form.classList.add("hidden");
+  msg.textContent = !rec ? "Available from 15 minutes before the session." : n ? `You already logged ${n} trade${n===1?"":"s"} tonight.` : !ready ? "Finish the checklist first." : "Decided to sit out? Log it, so the night is recorded with your reason.";
+}
+$("ntBtn").onclick = ()=>{
+  const w = currentWindow(); if(!w || w.phase==="closed") return;
+  const r = sessionRec(w.key);
+  if(r.noTrade){ if(!confirm("Remove tonight's \"No trade\" entry?")) return; delete r.noTrade; saveState(); renderTonight(); renderJournal(); renderStats(); refreshLock(); return; }
+  if(/tired|Stressed/.test(r.mood||"")) $("ntReason").value = "Tired or stressed";
+  $("ntForm").classList.remove("hidden"); $("ntNote").focus();
+};
+$("ntCancel").onclick = ()=>{ $("ntForm").classList.add("hidden"); };
+$("ntSave").onclick = ()=>{
+  const w = currentWindow(); if(!w || w.phase==="closed") return;
+  const r = sessionRec(w.key);
+  r.noTrade = {reason:$("ntReason").value, note:$("ntNote").value.trim(), at:Date.now()};
+  $("ntNote").value = ""; $("ntForm").classList.add("hidden");
+  saveState(); renderTonight(); renderJournal(); renderStats(); refreshLock();
+};
 $("ssMood").onchange = ()=>{ const w = currentWindow(); if(!w || w.phase==="closed") return; const r = sessionRec(w.key); r.mood = $("ssMood").value; if(checklistDone(r) && !r.doneAt) r.doneAt = Date.now(); saveState(); renderTonight(); };
 $("ssCats").innerHTML = [["crypto","Crypto"]].concat(Object.entries(CATS).map(([k,c])=>[k,c.label])).map(([k,l])=>`<option value="${k}" ${k==="crypto"?"selected":""}>${esc(l)}</option>`).join("");
 $("ssScan").onclick = ()=>{ let cats = [...$("ssCats").selectedOptions].map(o=>o.value); const w = currentWindow(); if(w && w.weekend){ cats = ["crypto"]; $("market").value = "spot"; refreshLock(); } if(w){ const r = sessionRec(w.key); r.scanned = Date.now(); saveState(); } showTab("scan"); runScan(cats.length?cats:["crypto"]); };
